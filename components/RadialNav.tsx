@@ -1,0 +1,11 @@
+"use client";
+import {useState} from "react";
+import {Activity,BrainCircuit,Cpu,Settings,CloudSun,MapPin,ChartNoAxesCombined,FileText,Bot,Radio,Info,BookOpen,Users,X} from "lucide-react";
+import {useRouter} from "next/navigation";
+const groups=[
+ {name:"Monitoring",Icon:Activity,items:[["Ringkasan","/dashboard",CloudSun],["Pemetaan lapangan","/dashboard/maps",MapPin],["Analitik","/dashboard#analitik",ChartNoAxesCombined],["Laporan","/dashboard/reports",FileText]]},
+ {name:"Intelligence",Icon:BrainCircuit,items:[["Prediksi AI","/dashboard#prediksi",BrainCircuit],["Tanya AI","/dashboard#ai",Bot]]},
+ {name:"Perangkat",Icon:Cpu,items:[["Status Perangkat","/dashboard#status-perangkat",Radio],["Tentang Alat","/dashboard/equipment",Info],["Buku Panduan","/manual-penggunaan.pdf",BookOpen]]},
+ {name:"Sistem",Icon:Settings,items:[["Kelola Pengguna","/dashboard/users",Users],["Pengaturan","/dashboard/settings",Settings]]}
+] as const;
+export default function RadialNav(){const [open,setOpen]=useState(false),[active,setActive]=useState<number|null>(null);const router=useRouter();function go(path:string){setOpen(false);setActive(null);if(path.endsWith(".pdf"))window.open(path,"_blank");else router.push(path)}return <><button className="radial-backdrop" aria-label="Tutup navigasi" onClick={()=>{setOpen(false);setActive(null)}} data-open={open}/><div className={`radial-nav ${open?"is-open":""}`}><div className="radial-rays"/><svg className="radial-traces" viewBox="0 0 260 250" aria-hidden="true"><path d="M34 216 L104 207 M34 216 L151 149 M34 216 L104 87 M34 216 L40 39"/></svg>{groups.map((g,i)=>{const Icon=g.Icon;const a=[-8,25,58,91][i];return <button key={g.name} className={`radial-category cat-${i} ${active===i?"active":""}`} style={{"--angle":`${a}deg`} as React.CSSProperties} onClick={()=>setActive(active===i?null:i)} aria-label={g.name}><Icon size={19}/><span>{g.name}</span></button>})}{active!==null&&<div className={`radial-submenu sub-${active}`}>{groups[active].items.map(([label,path,Icon])=><button key={label} onClick={()=>go(path)}><Icon size={16}/><span>{label}</span></button>)}</div>}<button className="radial-core" onClick={()=>{setOpen(!open);setActive(null)}} aria-label={open?"Tutup menu":"Buka menu navigasi"}>{open?<X size={25}/>:<CloudSun size={26}/>}<i/></button></div></>}
