@@ -1,11 +1,196 @@
 "use client";
-import Link from "next/link";import SerialMonitor from "@/components/SerialMonitor";import {useState} from "react";import {CloudSun,Activity,MapPin,ChartNoAxesCombined,Bot,Users,Settings,LogOut,Thermometer,Droplets,Wind,Satellite,Cpu,BatteryCharging,RadioTower,Info} from "lucide-react";
 
-const sensors=[
-{name:"SHT31",title:"Suhu udara & kelembapan relatif",icon:Thermometer,color:"#e59b51",desc:"Sensor digital untuk pengukuran suhu udara dan kelembapan relatif. Antarmuka I²C menggunakan jalur SDA dan SCL. Pastikan tegangan modul dan pull-up sesuai dengan breakout yang digunakan.",range:"Suhu dan RH mengikuti datasheet SHT31",output:"I²C · SDA / SCL"},
-{name:"Wind Vane",title:"Arah angin",icon:Wind,color:"#419ad8",desc:"Sensor arah angin. Tipe keluaran bergantung pada model fisik yang dibeli; beberapa wind vane menggunakan resistor ladder dan dibaca melalui ADC. Nilai arah harus dikalibrasi sesuai tabel resistansi/tegangan model aktual.",range:"16 arah atau resolusi sesuai model",output:"Analog / model-specific"},
-{name:"Cup Anemometer",title:"Kecepatan angin",icon:Wind,color:"#26a779",desc:"Mengukur kecepatan angin melalui putaran cup dan keluaran pulsa atau reed switch pada model tertentu. Firmware menghitung pulsa dan menerapkan faktor kalibrasi dari datasheet atau pengujian lapangan.",range:"Bergantung model dan faktor kalibrasi",output:"Pulse / reed switch / model-specific"},
-{name:"GUVA-S12SD",title:"Intensitas radiasi ultraviolet",icon:Activity,color:"#8d7ce5",desc:"Sensor UV berbasis photodiode. Pastikan apakah yang digunakan sensor bare atau breakout dengan penguat. Sensor bare membutuhkan rangkaian analog front-end yang sesuai; output harus dikondisikan agar aman untuk ADC ESP32.",range:"Perlu kalibrasi untuk estimasi UV Index",output:"Analog · ADC / breakout-specific"},
-{name:"u-blox NEO-M8N / M10",title:"Posisi dan waktu GPS",icon:Satellite,color:"#4a9a9a",desc:"Modul GNSS menyediakan koordinat lintang-bujur, waktu, dan status fix. Komunikasi utama ke ESP32 menggunakan UART. NEO-M8N dan NEO-M10 merupakan varian berbeda; footprint harus mengikuti breakout yang dipilih.",range:"Akurasi bergantung antena dan kondisi langit",output:"UART · TX / RX"}
+import { useState } from "react";
+import {
+  Activity,
+  BatteryCharging,
+  Compass,
+  Cpu,
+  Info,
+  RadioTower,
+  RefreshCw,
+  Satellite,
+  Thermometer,
+  Wind,
+} from "lucide-react";
+import DashboardShell from "@/components/DashboardShell";
+import DeviceStatus from "@/components/DeviceStatus";
+import SerialMonitor from "@/components/SerialMonitor";
+import { useTelemetry } from "@/lib/telemetry/useTelemetry";
+
+const SENSORS = [
+  {
+    name: "SHT31",
+    title: "Suhu Udara & Kelembapan Relatif",
+    icon: Thermometer,
+    color: "#c2410c",
+    desc: "Sensor digital presisi untuk pengukuran suhu udara (°C) dan kelembapan relatif (%RH). Antarmuka I²C menggunakan jalur SDA dan SCL. Verifikasi tegangan modul dan resistor pull-up sesuai breakout aktual.",
+    range: "Suhu & RH mengikuti datasheet Sensirion SHT31",
+    output: "I²C · SDA / SCL",
+  },
+  {
+    name: "Wind Vane",
+    title: "Arah Angin (16-Point Compass)",
+    icon: Compass,
+    color: "#0f766e",
+    desc: "Sensor arah angin mekanis. Keluaran analog/resistor ladder bergantung pada model fisik dan dibaca melalui ADC ESP32. Kalibrasi orientasi panah ke Utara sejati (0°) dan tabel tegangan model aktual.",
+    range: "0°–360° (dikonversi ke 16 arah mata angin)",
+    output: "Analog ADC · model-specific",
+  },
+  {
+    name: "Cup Anemometer",
+    title: "Kecepatan Angin",
+    icon: Wind,
+    color: "#146c43",
+    desc: "Mengukur kecepatan angin melalui putaran cup dengan keluaran pulsa / reed switch. Firmware menghitung jumlah pulsa dan frekuensi untuk dikonversi ke m/s menggunakan faktor kalibrasi datasheet atau pengujian lapangan.",
+    range: "m/s · bergantung faktor kalibrasi model",
+    output: "Pulse / Reed Switch / Interrupt",
+  },
+  {
+    name: "GUVA-S12SD",
+    title: "Intensitas Radiasi Ultraviolet (UV)",
+    icon: Activity,
+    color: "#7e22ce",
+    desc: "Sensor radiasi UV berbasis photodiode (240–370 nm). Pastikan apakah menggunakan modul breakout dengan penguat op-amp atau photodiode bare. Konversi tegangan ke UV Index memerlukan kurva kalibrasi terverifikasi.",
+    range: "Raw ADC, tegangan (V), dan UV Index terkalibrasi",
+    output: "Analog ADC · 0–3.3V (ESP32)",
+  },
+  {
+    name: "u-blox NEO-M8N / NEO-M10",
+    title: "Posisi & Waktu GPS/GNSS",
+    icon: Satellite,
+    color: "#1d4ed8",
+    desc: "Modul GNSS untuk memperoleh koordinat lintang (latitude), bujur (longitude), status fix, dan jumlah satelit. Berkomunikasi dengan ESP32 melalui antarmuka UART (TX/RX).",
+    range: "Akurasi bergantung antena dan visibilitas langit",
+    output: "UART · TX / RX (NMEA)",
+  },
 ];
-export default function EquipmentPage(){const [selected,setSelected]=useState(0);const s=sensors[selected];const Icon=s.icon;function logout(){sessionStorage.removeItem("meteora-demo-auth");location.href="/"}return <main className="dashboard-page"><aside className="dash-sidebar"><Link href="/" className="dash-logo"><CloudSun size={25}/><b>METEORA</b></Link><span className="dash-menu-label">MENU UTAMA</span><Link className="dash-link" href="/dashboard"><Activity size={18}/> Ringkasan</Link><Link className="dash-link" href="/dashboard#peta"><MapPin size={18}/> Pemetaan GPS</Link><Link className="dash-link" href="/dashboard#analitik"><ChartNoAxesCombined size={18}/> Analitik</Link><Link className="dash-link" href="/dashboard#klasifikasi"><Bot size={18}/> Klasifikasi ML</Link><Link className="dash-link" href="/dashboard/integration"><RadioTower size={18}/> Integrasi alat</Link><Link className="dash-link" href="/dashboard/users"><Users size={18}/> Kelola Pengguna</Link><Link className="dash-link selected" href="/dashboard/equipment"><Info size={18}/> Tentang Alat</Link><Link className="dash-link" href="/dashboard/settings"><Settings size={18}/> Pengaturan</Link><div className="dash-sidebar-bottom"><div className="device-mini"><i className="live-dot"/> STATUS SISTEM<strong>METEORA-001</strong><small>Purwokerto, Jawa Tengah</small></div><button onClick={logout} className="dash-link logout"><LogOut size={18}/> Keluar</button></div><a className="dash-link" href="/manual-penggunaan.pdf" target="_blank">Buku Panduan</a></aside><section className="dash-main"><header className="dash-topbar"><div><Link href="/dashboard" className="dash-back">← Kembali ke dashboard</Link><h1>Tentang Perangkat</h1><p>Arsitektur perangkat, fungsi sensor, dan rancangan sistem METEORA.</p></div></header><div className="dash-content equipment-content"><section className="equipment-hero"><div><span className="welcome-kicker"><Info size={14}/> PORTABLE AIoT WEATHER STATION</span><h2>Kenali perangkat METEORA.</h2><p>Rancangan stasiun cuaca portabel dengan sensor lingkungan, GNSS, mikrokontroler, dan konektivitas untuk pengiriman data.</p><div className="equipment-tags"><span>ESP32</span><span>Multi-sensor</span><span>GPS/GNSS</span><span>UV monitoring</span><span>IoT</span></div></div><div className="device-stage"><div className="device-orbit orbit-a"/><div className="device-orbit orbit-b"/><div className="device-3d"><div className="device-top"><span>METEORA</span><i/></div><div className="device-front"><div className="device-screen"><span>METEORA</span><b>28.6°</b><small>RH 76% · WIND 2.4</small></div><div className="device-leds"><i/><i/><i/></div></div><div className="device-side"/><div className="device-mast"><i/><i/><i/></div><div className="device-base"/></div><span className="stage-caption">ILUSTRASI KONSEPTUAL 3D</span></div></section><section className="equipment-spec-grid"><article><Cpu/><span>Pengendali</span><b>ESP32 DevKit</b><small>Pembacaan sensor dan pengiriman data</small></article><article><RadioTower/><span>Konektivitas</span><b>Wi-Fi</b><small>Dipilih sesuai konfigurasi lapangan</small></article><article><BatteryCharging/><span>Daya</span><b>Baterai + regulator</b><small>Perlu proteksi dan perhitungan arus puncak</small></article></section><section className="dash-panel sensor-detail-panel"><div className="dash-panel-head"><div><h2>Kenali setiap sensor</h2><p>Pilih kartu untuk melihat deskripsi, fungsi, dan antarmuka.</p></div><Info size={19}/></div><div className="sensor-selector">{sensors.map((item,i)=>{const SensorIcon=item.icon;return <button key={item.name} onClick={()=>setSelected(i)} className={`sensor-select-card ${selected===i?"active":""}`} style={{"--sensor-color":item.color} as React.CSSProperties}><SensorIcon size={22}/><b>{item.name}</b><small>{item.title}</small></button>})}</div><div className="sensor-description" style={{"--sensor-color":s.color} as React.CSSProperties}><div className="sensor-description-icon"><Icon size={26}/></div><div><span>DETAIL SENSOR · {s.name}</span><h3>{s.title}</h3><p>{s.desc}</p><div className="sensor-specs"><div><small>Spesifikasi penting</small><b>{s.range}</b></div><div><small>Antarmuka</small><b>{s.output}</b></div></div></div></div></section><section className="equipment-note"><Info size={18}/><p>Daftar sensor mengikuti konfigurasi terbaru METEORA. Tipe konektor, pinout, rentang listrik, dan footprint final wajib diverifikasi berdasarkan datasheet modul yang benar-benar dibeli.</p></section><SerialMonitor/></div></section></main>}
+
+export default function EquipmentPage() {
+  const [selected, setSelected] = useState(0);
+  const { loading, refreshing, error, lastFetchAt, deviceStatus, refresh } =
+    useTelemetry({
+      range: "24h",
+      limit: 20,
+      autoRefresh: true,
+      redirectOnUnauth: true,
+    });
+
+  const activeSensor = SENSORS[selected];
+  const ActiveIcon = activeSensor.icon;
+
+  return (
+    <DashboardShell
+      title="Perangkat & Hardware"
+      subtitle="Status aktual ESP32, ketersediaan sensor, spesifikasi komponen, dan Web Serial Debug."
+      deviceStatus={deviceStatus}
+      actions={
+        <button
+          type="button"
+          className="m-btn m-btn-secondary"
+          onClick={() => void refresh()}
+          disabled={loading || refreshing}
+        >
+          <RefreshCw
+            size={14}
+            className={loading || refreshing ? "spin" : ""}
+          />
+          <span>{loading || refreshing ? "Memuat…" : "Segarkan"}</span>
+        </button>
+      }
+    >
+      <DeviceStatus
+        status={deviceStatus}
+        loading={loading}
+        error={error}
+        lastFetchAt={lastFetchAt}
+      />
+
+      <section className="equipment-spec-grid">
+        <article>
+          <Cpu />
+          <span>Mikrokontroler Utama</span>
+          <b>ESP32 Dev Module</b>
+          <small>Akuisisi multi-sensor, pemrosesan, dan transmisi Wi-Fi</small>
+        </article>
+        <article>
+          <RadioTower />
+          <span>Konektivitas</span>
+          <b>Wi-Fi 2.4 GHz → HTTPS REST API</b>
+          <small>Mengirim JSON telemetry ke Next.js API & Supabase</small>
+        </article>
+        <article>
+          <BatteryCharging />
+          <span>Sistem Daya</span>
+          <b>Baterai Isi Ulang + Regulator</b>
+          <small>
+            {deviceStatus.batteryAvailable &&
+            deviceStatus.batteryVoltage !== null
+              ? `Tegangan terukur: ${deviceStatus.batteryVoltage.toFixed(2)} V`
+              : "Monitoring baterai belum tersedia pada firmware"}
+          </small>
+        </article>
+      </section>
+
+      <section className="m-panel sensor-detail-panel">
+        <div className="m-panel-head">
+          <div>
+            <h2>Spesifikasi Sensor METEORA</h2>
+            <p>
+              Pilih modul sensor untuk melihat fungsi, rentang pengukuran, dan
+              antarmuka hardware.
+            </p>
+          </div>
+          <Info size={18} />
+        </div>
+
+        <div className="sensor-selector">
+          {SENSORS.map((item, i) => {
+            const SensorIcon = item.icon;
+            return (
+              <button
+                type="button"
+                key={item.name}
+                onClick={() => setSelected(i)}
+                className={`sensor-select-card ${selected === i ? "active" : ""}`}
+                style={{ "--sensor-color": item.color } as React.CSSProperties}
+              >
+                <SensorIcon size={20} />
+                <b>{item.name}</b>
+                <small>{item.title}</small>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className="sensor-description"
+          style={
+            { "--sensor-color": activeSensor.color } as React.CSSProperties
+          }
+        >
+          <div className="sensor-description-icon">
+            <ActiveIcon size={24} />
+          </div>
+          <div>
+            <span>DETAIL SENSOR · {activeSensor.name}</span>
+            <h3>{activeSensor.title}</h3>
+            <p>{activeSensor.desc}</p>
+            <div className="sensor-specs">
+              <div>
+                <small>Rentang & Catatan</small>
+                <b>{activeSensor.range}</b>
+              </div>
+              <div>
+                <small>Antarmuka</small>
+                <b>{activeSensor.output}</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <SerialMonitor />
+    </DashboardShell>
+  );
+}

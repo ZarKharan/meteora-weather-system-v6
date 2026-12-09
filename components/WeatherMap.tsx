@@ -1,7 +1,217 @@
 "use client";
-import { MapContainer, TileLayer, CircleMarker, Circle, Popup, useMap } from "react-leaflet";
-import { useEffect, Fragment } from "react";
+
+import { useEffect, useState } from "react";
+import {
+  MapContainer,
+  TileLayer,
+  CircleMarker,
+  Popup,
+  useMap,
+} from "react-leaflet";
+import { Satellite, MapPinOff } from "lucide-react";
 import "leaflet/dist/leaflet.css";
-function MapResizer(){const map=useMap();useEffect(()=>{const t=window.setTimeout(()=>map.invalidateSize(),150);return()=>window.clearTimeout(t)},[map]);return null}
-const sites=[{name:"METEORA-001 · Stasiun utama",pos:[-7.424,109.239] as [number,number],status:"Kondisi baik",color:"#22a06b",temp:"28.6 °C",humidity:"76 %",wind:"2.4 m/s",gps:"-7.4240, 109.2390",battery:"82 %"},{name:"METEORA-002 · Titik pengamatan",pos:[-7.438,109.252] as [number,number],status:"Perlu perhatian",color:"#eab308",temp:"30.1 °C",humidity:"68 %",wind:"5.8 m/s",gps:"-7.4380, 109.2520",battery:"54 %"},{name:"METEORA-003 · Titik simulasi",pos:[-7.411,109.225] as [number,number],status:"Peringatan",color:"#ef4444",temp:"33.4 °C",humidity:"48 %",wind:"8.2 m/s",gps:"-7.4110, 109.2250",battery:"21 %"}];
-export default function WeatherMap(){const center:[number,number]=[-7.424,109.239];return <div className="map-wrap"><MapContainer center={center} zoom={13} scrollWheelZoom={true} zoomControl={true} className="leaflet-map" wheelPxPerZoomLevel={100} zoomSnap={0.5} minZoom={3} maxZoom={19}><TileLayer attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"/><MapResizer/>{sites.map(s=><Fragment key={s.name}><Circle center={s.pos} radius={360} pathOptions={{color:s.color,fillColor:s.color,fillOpacity:.12,weight:2}}/><CircleMarker center={s.pos} radius={9} pathOptions={{color:"#fff",weight:3,fillColor:s.color,fillOpacity:1}}><Popup><div className="weather-popup"><b>{s.name}</b><span style={{color:s.color,fontWeight:800}}>{s.status}</span><div className="popup-grid"><span>Suhu<strong>{s.temp}</strong></span><span>Kelembapan<strong>{s.humidity}</strong></span><span>Angin<strong>{s.wind}</strong></span><span>Baterai<strong>{s.battery}</strong></span></div><small>GPS: {s.gps}</small><small>Parameter lokasi dan sensor ini adalah data dummy.</small></div></Popup></CircleMarker></Fragment>)}</MapContainer><div className="map-legend"><span><i style={{background:"#22a06b"}}/> Baik</span><span><i style={{background:"#eab308"}}/> Perhatian</span><span><i style={{background:"#ef4444"}}/> Peringatan</span><small>Lingkaran = cakupan ilustratif, bukan jangkauan radio terukur.</small></div></div>}
+import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
+import type { GpsPosition, TelemetryRow } from "@/lib/telemetry/types";
+import {
+  degreesToCompass16,
+  formatTimestamp,
+  isFiniteNumber,
+} from "@/lib/telemetry/utils";
+
+interface WeatherMapProps {
+  deviceId: string;
+  gpsPosition: GpsPosition | null;
+  latestData: TelemetryRow | null;
+  online: boolean;
+}
+
+function MapViewportSync({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng], map.getZoom() < 13 ? 15 : map.getZoom(), {
+      animate: true,
+    });
+    const t = window.setTimeout(() => map.invalidateSize(), 150);
+    return () => window.clearTimeout(t);
+  }, [map, lat, lng]);
+  return null;
+}
+
+export default function WeatherMap({
+  deviceId,
+  gpsPosition,
+  latestData,
+  online,
+}: WeatherMapProps) {
+  const [mapStyle, setMapStyle] = useState<"satellite" | "street">("satellite");
+
+  if (!gpsPosition) {
+    return (
+      <div className="m-gps-empty">
+        <div className="m-gps-empty-icon">
+          <MapPinOff size={26} />
+        </div>
+        <h3>{EMPTY_MESSAGES.gpsWaiting}</h3>
+        <p>
+          Belum ada koordinat GPS valid dari modul u-blox NEO-M8N / NEO-M10 pada
+          perangkat <strong>{deviceId}</strong>. Peta tidak menampilkan titik
+          koordinat contoh agar posisi stasiun tetap akurat.
+        </p>
+        <div className="m-gps-meta-row">
+          <span>Status Fix: Tidak ada fix</span>
+          <span>Satelit: {latestData?.satellites ?? "—"}</span>
+          <span>
+            Update GPS:{" "}
+            {latestData?.created_at
+              ? formatTimestamp(latestData.created_at)
+              : "Belum ada"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const compass = degreesToCompass16(latestData?.wind_direction);
+
+  return (
+    <div className="m-gps-map-wrap">
+      <div className="m-map-toolbar">
+        <div className="m-map-status">
+          <Satellite size={15} />
+          <span>
+            GPS Fix: <strong>Aktif</strong>
+            {gpsPosition.satellites !== null
+              ? ` · ${gpsPosition.satellites} satelit`
+              : ""}
+          </span>
+        </div>
+        <div className="m-segmented">
+          <button
+            type="button"
+            className={mapStyle === "satellite" ? "active" : ""}
+            onClick={() => setMapStyle("satellite")}
+          >
+            Satelit
+          </button>
+          <button
+            type="button"
+            className={mapStyle === "street" ? "active" : ""}
+            onClick={() => setMapStyle("street")}
+          >
+            Peta Jalan
+          </button>
+        </div>
+      </div>
+
+      <MapContainer
+        center={[gpsPosition.latitude, gpsPosition.longitude]}
+        zoom={15}
+        scrollWheelZoom={true}
+        zoomControl={true}
+        className="leaflet-map"
+        minZoom={3}
+        maxZoom={19}
+      >
+        {mapStyle === "satellite" ? (
+          <TileLayer
+            attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
+            url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+          />
+        ) : (
+          <TileLayer
+            attribution="&copy; OpenStreetMap contributors"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+        )}
+        <MapViewportSync
+          lat={gpsPosition.latitude}
+          lng={gpsPosition.longitude}
+        />
+        <CircleMarker
+          center={[gpsPosition.latitude, gpsPosition.longitude]}
+          radius={9}
+          pathOptions={{
+            color: "#ffffff",
+            weight: 3,
+            fillColor: online ? "#146c43" : "#64748b",
+            fillOpacity: 1,
+          }}
+        >
+          <Popup>
+            <div className="weather-popup">
+              <b>{deviceId}</b>
+              <span
+                style={{
+                  color: online ? "#146c43" : "#64748b",
+                  fontWeight: 700,
+                }}
+              >
+                {online ? "Perangkat Online" : "Perangkat Offline (data terakhir)"}
+              </span>
+              <div className="popup-grid">
+                <span>
+                  Suhu
+                  <strong>
+                    {isFiniteNumber(latestData?.temperature)
+                      ? `${latestData.temperature.toFixed(1)} °C`
+                      : "—"}
+                  </strong>
+                </span>
+                <span>
+                  Kelembapan
+                  <strong>
+                    {isFiniteNumber(latestData?.humidity)
+                      ? `${latestData.humidity.toFixed(1)} %`
+                      : "—"}
+                  </strong>
+                </span>
+                <span>
+                  Angin
+                  <strong>
+                    {isFiniteNumber(latestData?.wind_speed)
+                      ? `${latestData.wind_speed.toFixed(2)} m/s`
+                      : "—"}
+                  </strong>
+                </span>
+                <span>
+                  Arah
+                  <strong>
+                    {compass
+                      ? `${compass.normalizedDegrees.toFixed(0)}° ${compass.code}`
+                      : "—"}
+                  </strong>
+                </span>
+              </div>
+              <small>
+                GPS: {gpsPosition.latitude.toFixed(6)},{" "}
+                {gpsPosition.longitude.toFixed(6)}
+              </small>
+              <small>Update: {formatTimestamp(gpsPosition.updatedAt)}</small>
+            </div>
+          </Popup>
+        </CircleMarker>
+      </MapContainer>
+
+      <div className="m-gps-footer">
+        <div>
+          <span>Latitude</span>
+          <strong>{gpsPosition.latitude.toFixed(6)}</strong>
+        </div>
+        <div>
+          <span>Longitude</span>
+          <strong>{gpsPosition.longitude.toFixed(6)}</strong>
+        </div>
+        <div>
+          <span>Satelit</span>
+          <strong>
+            {gpsPosition.satellites !== null ? gpsPosition.satellites : "—"}
+          </strong>
+        </div>
+        <div>
+          <span>Update GPS Terakhir</span>
+          <strong>{formatTimestamp(gpsPosition.updatedAt)}</strong>
+        </div>
+      </div>
+    </div>
+  );
+}

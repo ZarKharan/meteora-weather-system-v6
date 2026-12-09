@@ -1,22 +1,176 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Wifi, Power, Radio, Database, RefreshCw } from "lucide-react";
-import { createBrowserSupabase } from "@/lib/supabase/client";
-type Mode = "dummy" | "real";
-type RecordRow = { wifi_connected?: boolean; device_on?: boolean; event_type?: string; created_at?: string; temperature?: number|null; humidity?: number|null; wind_speed?: number|null; wind_direction?: number|null; uv_index?: number|null; latitude?: number|null; longitude?: number|null };
-const demo = (): RecordRow => ({ wifi_connected: Math.random() > .12, device_on: true, event_type: "data", created_at: new Date().toISOString(), temperature: 28 + Math.random()*3, humidity: 70 + Math.random()*12, wind_speed: 1 + Math.random()*2, wind_direction: Math.random()*360, uv_index: Math.random()*8 });
-export default function DeviceStatus(){
- const [mode,setMode]=useState<Mode>("dummy"),[row,setRow]=useState<RecordRow>(demo()),[dataRow,setDataRow]=useState<RecordRow>(demo()),[error,setError]=useState(""),[lastPoll,setLastPoll]=useState(new Date().toISOString()),[tick,setTick]=useState(0);
- useEffect(()=>{const saved=localStorage.getItem("meteora-data-mode");if(saved==="real")setMode("real");},[]);
- useEffect(()=>{const id=window.setInterval(()=>setTick(v=>v+1),500);return()=>clearInterval(id)},[]);
- useEffect(()=>{let alive=true;const load=async()=>{if(mode==="dummy"){const sample=demo();setRow(sample);setDataRow(sample);setError("");setLastPoll(new Date().toISOString());return;}try{const {data:{session}}=await createBrowserSupabase().auth.getSession();if(!session)throw new Error("Sesi login berakhir");const r=await fetch("/api/device/telemetry?limit=2",{headers:{Authorization:`Bearer ${session.access_token}`},cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Gagal mengambil data");if(alive){const latest=j.rows?.[0]||{};setRow(latest);setDataRow(latest);setError("");setLastPoll(new Date().toISOString());}}catch(e){if(alive)setError(e instanceof Error?e.message:"Koneksi gagal");}};load();const id=window.setInterval(load,3000);return()=>{alive=false;clearInterval(id)}},[mode]);
- const age=row.created_at?Math.max(0,(Date.now()-new Date(row.created_at).getTime())/1000):Infinity;
- const dataAge=dataRow.created_at?Math.max(0,(Date.now()-new Date(dataRow.created_at).getTime())/1000):Infinity;
- const power=mode==="dummy"?Boolean(row.device_on):age<30&&row.device_on!==false;
- const wifi=mode==="dummy"?Boolean(row.wifi_connected):power&&Boolean(row.wifi_connected);
- const receiving=mode==="dummy"?true:power&&dataAge<10;
- const ledBlink=receiving && Math.floor(tick/4)%2===0;
- const cards=[{name:"Wi-Fi",desc:wifi?"Terhubung ke jaringan":"Tidak terhubung",on:wifi,Icon:Wifi},{name:"Power alat",desc:power?"Perangkat aktif":"Perangkat tidak aktif",on:power,Icon:Power},{name:"Menerima data",desc:receiving?"Data diterima · LED berkedip":"Tidak ada data baru",on:receiving,blink:ledBlink,Icon:Radio}];
- function change(m:Mode){setMode(m);localStorage.setItem("meteora-data-mode",m)}
- return <section className="device-status-panel"><div className="device-status-head"><div><span className="device-kicker"><Radio size={14}/> DEVICE CONNECTIVITY</span><h2>Status Perangkat METEORA-001</h2><p>Monitoring koneksi, daya, dan penerimaan telemetry.</p></div><div className="device-mode-switch"><button className={mode==="dummy"?"active":""} onClick={()=>change("dummy")}>Dummy</button><button className={mode==="real"?"active":""} onClick={()=>change("real")}>Real / Supabase</button></div></div><div className="device-led-grid">{cards.map(c=><article className="device-led-card" key={c.name}><div className="device-led-top"><span>{c.name}</span><span className={`led-dot ${c.on?(c.blink?"blink":"on"):"off"}`}/></div><div className="device-led-icon"><c.Icon size={22}/></div><b>{c.on?"ON":"OFF"}</b><p>{c.desc}</p></article>)}</div><div className="device-status-foot"><span><Database size={14}/> {mode==="dummy"?"Data simulasi lokal": "Sumber: Supabase melalui API terautentikasi"}</span><span><RefreshCw size={13}/> Update {new Date(lastPoll).toLocaleTimeString("id-ID")}</span></div>{mode==="real"&&<div className="device-real-info">{error?`Koneksi real gagal: ${error}`:row.created_at?`Heartbeat ${Math.round(age)} detik lalu · data terakhir ${Number.isFinite(dataAge)?Math.round(dataAge)+" detik lalu":"belum ada"} · Wi-Fi ${wifi?"terhubung":"tidak terhubung"}`:"Belum ada telemetry dari perangkat. Kirim heartbeat/data dari ESP32."}</div>}</section>
+
+import {
+  Battery,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Radio,
+  Wifi,
+  WifiOff,
+  XCircle,
+} from "lucide-react";
+import {
+  DEVICE_ONLINE_TIMEOUT_SEC,
+  EMPTY_MESSAGES,
+} from "@/lib/telemetry/constants";
+import type { DeviceStatusInfo } from "@/lib/telemetry/types";
+import { formatRelativeAge, formatTimestamp } from "@/lib/telemetry/utils";
+
+interface DeviceStatusProps {
+  status: DeviceStatusInfo;
+  loading?: boolean;
+  error?: string | null;
+  lastFetchAt?: string | null;
+}
+
+export default function DeviceStatus({
+  status,
+  loading = false,
+  error = null,
+  lastFetchAt = null,
+}: DeviceStatusProps) {
+  const sensorItems = [
+    { key: "SHT31", label: "Suhu & RH", ok: status.sensors.sht31 },
+    { key: "Anemometer", label: "Kecepatan Angin", ok: status.sensors.anemometer },
+    { key: "Wind Vane", label: "Arah Angin", ok: status.sensors.windVane },
+    { key: "GUVA-S12SD", label: "Radiasi UV", ok: status.sensors.uv },
+    { key: "GPS NEO", label: "Koordinat GNSS", ok: status.sensors.gps },
+  ];
+
+  const deviceBadgeClass = !status.hasAnyTelemetry
+    ? "neutral"
+    : status.online
+    ? "online"
+    : "offline";
+
+  const deviceStateLabel = !status.hasAnyTelemetry
+    ? "Belum Ada Telemetry"
+    : status.online
+    ? "Online"
+    : "Offline";
+
+  return (
+    <section className="m-panel m-device-status" id="status-perangkat">
+      <div className="m-panel-head">
+        <div>
+          <h2>Status Perangkat · {status.deviceId}</h2>
+          <p>
+            Status aktual berdasarkan heartbeat dan telemetry Supabase (ambang
+            offline {DEVICE_ONLINE_TIMEOUT_SEC} detik).
+          </p>
+        </div>
+        <span className={`m-badge ${deviceBadgeClass}`}>
+          <i className="m-badge-dot" />
+          {loading ? "Memeriksa…" : deviceStateLabel}
+        </span>
+      </div>
+
+      {error && (
+        <div className="m-alert m-alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!error && !loading && !status.hasAnyTelemetry && (
+        <div className="m-alert m-alert-info">
+          {EMPTY_MESSAGES.noTelemetry} Hubungkan ESP32 ke endpoint{" "}
+          <code>/api/device/telemetry</code> untuk mulai menerima data sensor.
+        </div>
+      )}
+
+      {!error && !loading && status.hasAnyTelemetry && !status.online && (
+        <div className="m-alert m-alert-warn">
+          {EMPTY_MESSAGES.deviceOffline} Tidak ada heartbeat atau telemetry baru
+          dalam {DEVICE_ONLINE_TIMEOUT_SEC} detik terakhir. Data yang tampil
+          adalah rekaman historis terakhir, bukan pembacaan live.
+        </div>
+      )}
+
+      <div className="m-status-grid">
+        <article className="m-status-tile">
+          <div className="m-status-tile-top">
+            <span>ESP32 Controller</span>
+            <Cpu size={16} />
+          </div>
+          <strong className={status.online ? "text-ok" : "text-muted"}>
+            {status.online ? "Online" : "Offline"}
+          </strong>
+          <small>
+            Heartbeat: {formatRelativeAge(status.heartbeatAgeSec)}
+          </small>
+        </article>
+
+        <article className="m-status-tile">
+          <div className="m-status-tile-top">
+            <span>Koneksi Wi-Fi</span>
+            {status.wifiConnected ? <Wifi size={16} /> : <WifiOff size={16} />}
+          </div>
+          <strong className={status.wifiConnected ? "text-ok" : "text-muted"}>
+            {status.wifiConnected ? "Terhubung" : "Tidak Terhubung"}
+          </strong>
+          <small>
+            {status.online
+              ? status.wifiConnected
+                ? "ESP32 melaporkan Wi-Fi aktif"
+                : "Wi-Fi dilaporkan terputus"
+              : EMPTY_MESSAGES.deviceOffline}
+          </small>
+        </article>
+
+        <article className="m-status-tile">
+          <div className="m-status-tile-top">
+            <span>Penerimaan Data</span>
+            <Radio size={16} />
+          </div>
+          <strong className={status.receivingData ? "text-ok" : "text-muted"}>
+            {status.receivingData ? "Aktif Menerima" : "Tidak Menerima"}
+          </strong>
+          <small>
+            Data terakhir:{" "}
+            {status.lastDataAt
+              ? formatTimestamp(status.lastDataAt, false)
+              : "Belum ada"}
+          </small>
+        </article>
+
+        <article className="m-status-tile">
+          <div className="m-status-tile-top">
+            <span>Status Baterai</span>
+            <Battery size={16} />
+          </div>
+          <strong className={status.batteryAvailable ? "" : "text-muted"}>
+            {status.batteryAvailable && status.batteryVoltage !== null
+              ? `${status.batteryVoltage.toFixed(2)} V`
+              : "Tidak Tersedia"}
+          </strong>
+          <small>
+            {status.batteryAvailable
+              ? "Tegangan baterai dari telemetry"
+              : EMPTY_MESSAGES.batteryUnavailable}
+          </small>
+        </article>
+      </div>
+
+      <div className="m-sensor-health-bar">
+        <span className="m-sensor-health-label">Ketersediaan Sensor:</span>
+        <div className="m-sensor-pills">
+          {sensorItems.map((item) => (
+            <span
+              key={item.key}
+              className={`m-sensor-pill ${item.ok ? "ok" : "missing"}`}
+              title={item.label}
+            >
+              {item.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+              {item.key}
+            </span>
+          ))}
+        </div>
+        <span className="m-fetch-meta">
+          <Clock size={12} /> Sinkronisasi:{" "}
+          {lastFetchAt ? formatTimestamp(lastFetchAt, false) : "—"}
+        </span>
+      </div>
+    </section>
+  );
 }

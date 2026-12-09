@@ -1,6 +1,479 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";import Link from "next/link";import {CloudSun,Activity,MapPinned,ChartNoAxesCombined,Bot,Users,Settings,FileText,Download,Printer,Image as ImageIcon,CalendarDays,ArrowLeft} from "lucide-react";import ThemeToggle from "@/components/ThemeToggle";
-import RadialNav from "@/components/RadialNav";
-type Row={time:string,iso:string,temperature:number,humidity:number,wind:number,direction:number,uv:number};
-function makeRows(days:number):Row[]{const now=new Date();return Array.from({length:Math.max(1,days*4)},(_,i)=>{const d=new Date(now.getTime()-(Math.max(1,days*4)-1-i)*6*3600000);return{time:d.toLocaleString("id-ID"),iso:d.toISOString(),temperature:+(26+Math.sin(i*.42)*3.1+Math.random()*.5).toFixed(1),humidity:+Math.min(98,Math.max(45,76-Math.sin(i*.31)*10+(Math.random()*2))).toFixed(1),wind:+Math.max(.2,2.2+Math.cos(i*.5)*1.7+Math.random()*.4).toFixed(1),direction:Math.round(Math.random()*360),uv:+Math.max(0,Math.min(11,4+Math.sin(i*.3)*3)).toFixed(1)}})}
-export default function ReportsPage(){const [days,setDays]=useState(5),[start,setStart]=useState(""),[end,setEnd]=useState(""),[rows,setRows]=useState<Row[]>([]);useEffect(()=>{setRows(makeRows(days));const now=new Date();setEnd(now.toISOString().slice(0,10));setStart(new Date(now.getTime()-(days-1)*86400000).toISOString().slice(0,10))},[days]);const filtered=useMemo(()=>rows.filter(r=>{const t=new Date(r.iso).getTime();return (!start||t>=new Date(start+"T00:00:00").getTime())&&(!end||t<new Date(end+"T23:59:59").getTime())}),[rows,start,end]);const avg=useMemo(()=>({temp:filtered.length?filtered.reduce((a,r)=>a+r.temperature,0)/filtered.length:0,hum:filtered.length?filtered.reduce((a,r)=>a+r.humidity,0)/filtered.length:0,wind:filtered.length?filtered.reduce((a,r)=>a+r.wind,0)/filtered.length:0,direction:filtered.length?filtered.reduce((a,r)=>a+r.direction,0)/filtered.length:0,uv:filtered.length?filtered.reduce((a,r)=>a+r.uv,0)/filtered.length:0}),[filtered]);const reportText=()=>`LAPORAN PENGUKURAN METEORA\nDibuat: ${new Date().toLocaleString("id-ID")}\nPeriode: ${start||"-"} s.d. ${end||"-"}\nSumber: data dummy untuk demonstrasi UI, bukan pembacaan sensor langsung.\n\nRINGKASAN\nJumlah rekaman: ${filtered.length}\nRata-rata suhu: ${avg.temp.toFixed(1)} °C\nRata-rata kelembapan: ${avg.hum.toFixed(1)} %\nRata-rata kecepatan angin: ${avg.wind.toFixed(1)} m/s\nRata-rata indeks UV: ${avg.uv.toFixed(1)}\n\nWAKTU,Suhu_C,RH_pct,Arah_angin_deg,Angin_ms,UV_Index\n${filtered.map(r=>`${r.time},${r.temperature},${r.humidity},${r.direction},${r.wind},${r.uv}`).join("\n")}\n\nCatatan: Data dummy berubah saat periode dimuat. Untuk laporan ilmiah, ganti dengan data sensor terverifikasi.`;function downloadTxt(){const a=document.createElement("a"),u=URL.createObjectURL(new Blob([reportText()],{type:"text/plain;charset=utf-8"}));a.href=u;a.download="laporan-meteora.txt";a.click();URL.revokeObjectURL(u)}function downloadImage(format:"png"|"jpeg"){const canvas=document.createElement("canvas");canvas.width=1400;canvas.height=950;const c=canvas.getContext("2d");if(!c)return;c.fillStyle="#f5faf7";c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle="#0c513b";c.fillRect(0,0,canvas.width,145);c.fillStyle="#ffffff";c.font="bold 46px Arial";c.fillText("METEORA · Laporan Pengukuran",55,65);c.font="24px Arial";c.fillText(`${start||"-"} s.d. ${end||"-"}`,55,108);c.fillStyle="#20352d";c.font="bold 28px Arial";c.fillText("Ringkasan parameter",55,220);c.font="25px Arial";c.fillText(`Rata-rata suhu       ${avg.temp.toFixed(1)} °C`,65,285);c.fillText(`Rata-rata kelembapan ${avg.hum.toFixed(1)} %`,65,340);c.fillText(`Rata-rata angin      ${avg.wind.toFixed(1)} m/s`,65,395);c.fillText(`Jumlah rekaman: ${filtered.length}`,65,465);c.fillStyle="#a65d13";c.font="bold 22px Arial";c.fillText("CATATAN: data dummy/simulasi, bukan data sensor aktual.",55,535);c.fillStyle="#40584d";c.font="20px Arial";c.fillText("METEORA · Portable AIoT Weather Station",55,900);const a=document.createElement("a");a.download=`laporan-meteora.${format==="jpeg"?"jpg":"png"}`;a.href=canvas.toDataURL(`image/${format}`,.92);a.click()}return <main className="dashboard-page"><aside className="dash-sidebar"><Link href="/" className="dash-logo"><CloudSun size={25}/><b>METEORA</b></Link><span className="dash-menu-label">MENU NAVIGASI</span><Link className="dash-link" href="/dashboard"><Activity size={18}/> Ringkasan</Link><Link className="dash-link" href="/dashboard/maps"><MapPinned size={18}/> Pemetaan lapangan</Link><Link className="dash-link" href="/dashboard#analitik"><ChartNoAxesCombined size={18}/> Analitik</Link><Link className="dash-link" href="/dashboard#klasifikasi"><Bot size={18}/> Klasifikasi ML</Link><Link className="dash-link" href="/dashboard/integration"><Activity size={18}/> Integrasi alat</Link><Link className="dash-link" href="/dashboard#ai"><Bot size={18}/> Asisten AI</Link><Link className="dash-link selected" href="/dashboard/reports"><FileText size={18}/> Laporan</Link><Link className="dash-link" href="/dashboard/users"><Users size={18}/> Pengguna</Link><Link className="dash-link" href="/dashboard/settings"><Settings size={18}/> Pengaturan</Link></aside><section className="dash-main"><header className="dash-topbar"><div><Link href="/dashboard" className="dash-back"><ArrowLeft size={15}/> Dashboard</Link><h1>Laporan Pengukuran</h1><p>Susun ringkasan data lapangan dan unduh untuk dokumentasi.</p></div><div className="dash-top-actions"><ThemeToggle/></div></header><div className="dash-content"><section className="report-controls dash-panel"><div className="dash-panel-head"><div><h2>Rentang laporan</h2><p>Pilih periode menggunakan tanggal atau kelipatan lima hari.</p></div><CalendarDays size={20}/></div><div className="report-filter-grid"><label>Periode cepat<select value={days} onChange={e=>setDays(Number(e.target.value))}>{[5,10,15,20,25,30].map(d=><option key={d} value={d}>{d} hari terakhir</option>)}</select></label><label>Tanggal mulai<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>Tanggal akhir<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label></div><div className="report-export-actions"><button onClick={downloadTxt}><Download size={16}/> Unduh TXT</button><button onClick={()=>window.print()}><Printer size={16}/> Simpan PDF / Cetak</button><button onClick={()=>downloadImage("png")}><ImageIcon size={16}/> Unduh PNG</button><button onClick={()=>downloadImage("jpeg")}><ImageIcon size={16}/> Unduh JPG</button></div></section><section id="report-print" className="report-preview dash-panel"><div className="report-heading"><div><span className="welcome-kicker">METEORA FIELD REPORT</span><h2>Ringkasan pengukuran</h2><p>Periode {start||"—"} sampai {end||"—"}</p></div><img src="/images/meteora-logo.png" alt="METEORA"/></div><div className="report-metrics"><article><span>Rata-rata suhu</span><strong>{avg.temp.toFixed(1)} °C</strong></article><article><span>Rata-rata kelembapan</span><strong>{avg.hum.toFixed(1)} %</strong></article><article><span>Rata-rata arah angin</span><strong>{avg.direction.toFixed(0)}°</strong></article><article><span>Rata-rata kecepatan angin</span><strong>{avg.wind.toFixed(1)} m/s</strong></article><article><span>Rata-rata indeks UV</span><strong>{avg.uv.toFixed(1)}</strong></article><article><span>Jumlah rekaman</span><strong>{filtered.length}</strong></article></div><div className="report-data-note">Data yang ditampilkan saat ini adalah data dummy untuk menguji fitur laporan. Jangan digunakan sebagai hasil pengukuran lapangan aktual.</div><div className="history-table-wrap"><table><thead><tr><th>Waktu</th><th>Suhu (°C)</th><th>Kelembapan (%)</th><th>Arah angin (°)</th><th>Angin (m/s)</th><th>UV</th></tr></thead><tbody>{filtered.slice(-30).map((r,i)=><tr key={i}><td>{r.time}</td><td>{r.temperature.toFixed(1)}</td><td>{r.humidity.toFixed(1)}</td><td>{r.direction.toFixed(0)}</td><td>{r.wind.toFixed(1)}</td><td>{r.uv.toFixed(1)}</td></tr>)}</tbody></table></div><small className="report-generated">Dibuat otomatis oleh METEORA · {new Date().toLocaleString("id-ID")}</small></section></div></section><style jsx global>{`@media print {body *{visibility:hidden!important}#report-print,#report-print *{visibility:visible!important}#report-print{position:absolute;inset:0;width:100%;box-shadow:none!important;border:0!important} .report-export-actions,.report-controls{display:none!important}html[data-theme="dark"] #report-print{background:#fff!important;color:#111!important}}`}</style></main>}
+
+import { useMemo, useState } from "react";
+import {
+  CalendarDays,
+  Download,
+  Image as ImageIcon,
+  Printer,
+  RefreshCw,
+} from "lucide-react";
+import DashboardShell from "@/components/DashboardShell";
+import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
+import { useTelemetry } from "@/lib/telemetry/useTelemetry";
+import {
+  circularMeanDegrees,
+  degreesToCompass16,
+  formatTimestamp,
+  isFiniteNumber,
+  rowsToCsv,
+  safeMean,
+} from "@/lib/telemetry/utils";
+
+function defaultDateRange(daysBack: number) {
+  const end = new Date();
+  const start = new Date(end.getTime() - daysBack * 86_400_000);
+  return {
+    start: start.toISOString().slice(0, 10),
+    end: end.toISOString().slice(0, 10),
+  };
+}
+
+export default function ReportsPage() {
+  const initial = useMemo(() => defaultDateRange(7), []);
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+
+  const fromIso = start ? new Date(`${start}T00:00:00`).toISOString() : undefined;
+  const toIso = end ? new Date(`${end}T23:59:59.999`).toISOString() : undefined;
+
+  const {
+    settings,
+    loading,
+    refreshing,
+    error,
+    rows,
+    deviceStatus,
+    refresh,
+  } = useTelemetry({
+    range: "custom",
+    fromIso,
+    toIso,
+    limit: 1000,
+    autoRefresh: false,
+    redirectOnUnauth: true,
+  });
+
+  function applyQuickDays(days: number) {
+    const next = defaultDateRange(days);
+    setStart(next.start);
+    setEnd(next.end);
+  }
+
+  const stats = useMemo(() => {
+    const avgTemp = safeMean(rows.map((r) => r.temperature));
+    const avgHum = safeMean(rows.map((r) => r.humidity));
+    const avgWind = safeMean(rows.map((r) => r.wind_speed));
+    const meanWindDirDeg = circularMeanDegrees(
+      rows.map((r) => r.wind_direction)
+    );
+    const meanWindDir = degreesToCompass16(meanWindDirDeg);
+
+    const calibratedUvValues = rows
+      .filter(
+        (r) =>
+          isFiniteNumber(r.uv_index) &&
+          (r.uv_calibrated === true ||
+            (r.uv_calibrated !== false && settings.uvCalibrated))
+      )
+      .map((r) => r.uv_index);
+    const avgUv = safeMean(calibratedUvValues);
+
+    return {
+      count: rows.length,
+      avgTemp,
+      avgHum,
+      avgWind,
+      meanWindDir,
+      avgUv,
+    };
+  }, [rows, settings.uvCalibrated]);
+
+  function buildReportText(): string {
+    const dirText = stats.meanWindDir
+      ? `${stats.meanWindDir.normalizedDegrees.toFixed(0)}° (${stats.meanWindDir.code} · ${stats.meanWindDir.labelId})`
+      : "Tidak tersedia";
+
+    return [
+      "LAPORAN PENGUKURAN METEORA AIoT WEATHER STATION",
+      `Perangkat: ${deviceStatus.deviceId}`,
+      `Dibuat: ${new Date().toLocaleString("id-ID")}`,
+      `Periode: ${start || "—"} s.d. ${end || "—"}`,
+      "Sumber Data: Supabase (public.meteora_telemetry)",
+      "",
+      "RINGKASAN STATISTIK AKTUAL",
+      `Jumlah rekaman: ${stats.count}`,
+      `Rata-rata suhu: ${stats.avgTemp !== null ? `${stats.avgTemp.toFixed(2)} °C` : "Tidak tersedia"}`,
+      `Rata-rata kelembapan: ${stats.avgHum !== null ? `${stats.avgHum.toFixed(2)} %RH` : "Tidak tersedia"}`,
+      `Rata-rata kecepatan angin: ${stats.avgWind !== null ? `${stats.avgWind.toFixed(2)} m/s` : "Tidak tersedia"}`,
+      `Rata-rata melingkar arah angin: ${dirText}`,
+      `Rata-rata UV Index (terkalibrasi): ${stats.avgUv !== null ? stats.avgUv.toFixed(2) : EMPTY_MESSAGES.uvUncalibrated}`,
+      "",
+      rowsToCsv(rows),
+    ].join("\n");
+  }
+
+  function downloadFile(content: string, filename: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadImage(format: "png" | "jpeg") {
+    if (rows.length === 0) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 1400;
+    canvas.height = 880;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#f8faf9";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#0f3d2e";
+    ctx.fillRect(0, 0, canvas.width, 140);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 40px Arial, sans-serif";
+    ctx.fillText(`METEORA · Laporan Telemetry (${deviceStatus.deviceId})`, 55, 68);
+    ctx.font = "22px Arial, sans-serif";
+    ctx.fillText(`Periode: ${start || "—"} s.d. ${end || "—"} · Sumber: Supabase`, 55, 108);
+
+    ctx.fillStyle = "#162d3c";
+    ctx.font = "bold 26px Arial, sans-serif";
+    ctx.fillText("Ringkasan Parameter Aktual", 55, 210);
+
+    const lines = [
+      `Jumlah rekaman           : ${stats.count}`,
+      `Rata-rata suhu           : ${stats.avgTemp !== null ? `${stats.avgTemp.toFixed(2)} °C` : "Tidak tersedia"}`,
+      `Rata-rata kelembapan     : ${stats.avgHum !== null ? `${stats.avgHum.toFixed(2)} %RH` : "Tidak tersedia"}`,
+      `Rata-rata angin          : ${stats.avgWind !== null ? `${stats.avgWind.toFixed(2)} m/s` : "Tidak tersedia"}`,
+      `Arah angin (circular)    : ${stats.meanWindDir ? `${stats.meanWindDir.normalizedDegrees.toFixed(0)}° ${stats.meanWindDir.code} (${stats.meanWindDir.labelId})` : "Tidak tersedia"}`,
+      `Rata-rata UV terkalibrasi: ${stats.avgUv !== null ? stats.avgUv.toFixed(2) : EMPTY_MESSAGES.uvUncalibrated}`,
+    ];
+
+    ctx.font = "23px Consolas, monospace";
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, 65, 275 + idx * 54);
+    });
+
+    ctx.fillStyle = "#4b6370";
+    ctx.font = "18px Arial, sans-serif";
+    ctx.fillText(
+      `Dibuat: ${new Date().toLocaleString("id-ID")} · METEORA Portable AIoT Weather Station`,
+      55,
+      820
+    );
+
+    const a = document.createElement("a");
+    a.download = `laporan-meteora-${deviceStatus.deviceId.toLowerCase()}-${start || "report"}.${format === "jpeg" ? "jpg" : "png"}`;
+    a.href = canvas.toDataURL(`image/${format}`, 0.92);
+    a.click();
+  }
+
+  return (
+    <DashboardShell
+      title="Laporan Pengukuran"
+      subtitle="Ringkasan dan ekspor laporan berdasarkan rekaman telemetry aktual dari Supabase."
+      deviceStatus={deviceStatus}
+      actions={
+        <button
+          type="button"
+          className="m-btn m-btn-secondary"
+          onClick={() => void refresh()}
+          disabled={loading || refreshing}
+        >
+          <RefreshCw
+            size={14}
+            className={loading || refreshing ? "spin" : ""}
+          />
+          <span>{loading || refreshing ? "Memuat…" : "Muat Ulang"}</span>
+        </button>
+      }
+    >
+      <section className="m-panel report-controls">
+        <div className="m-panel-head">
+          <div>
+            <h2>Filter Rentang Laporan</h2>
+            <p>
+              Pilih periode data aktual untuk disusun menjadi laporan CSV, TXT,
+              gambar, atau cetak PDF.
+            </p>
+          </div>
+          <CalendarDays size={18} />
+        </div>
+
+        <div className="m-quick-days">
+          {[1, 7, 14, 30].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className="m-btn m-btn-secondary"
+              onClick={() => applyQuickDays(d)}
+            >
+              {d} Hari Terakhir
+            </button>
+          ))}
+        </div>
+
+        <div className="report-filter-grid">
+          <label>
+            Tanggal mulai
+            <input
+              type="date"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <label>
+            Tanggal akhir
+            <input
+              type="date"
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="m-export-bar">
+          <button
+            type="button"
+            className="m-btn m-btn-primary"
+            disabled={rows.length === 0}
+            onClick={() =>
+              downloadFile(
+                rowsToCsv(rows),
+                `meteora-${deviceStatus.deviceId.toLowerCase()}-${start}-to-${end}.csv`,
+                "text/csv;charset=utf-8"
+              )
+            }
+          >
+            <Download size={15} /> Unduh CSV
+          </button>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            disabled={rows.length === 0}
+            onClick={() =>
+              downloadFile(
+                buildReportText(),
+                `laporan-meteora-${deviceStatus.deviceId.toLowerCase()}-${start}.txt`,
+                "text/plain;charset=utf-8"
+              )
+            }
+          >
+            <Download size={15} /> Unduh TXT
+          </button>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            disabled={rows.length === 0}
+            onClick={() => window.print()}
+          >
+            <Printer size={15} /> Cetak / PDF
+          </button>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            disabled={rows.length === 0}
+            onClick={() => downloadImage("png")}
+          >
+            <ImageIcon size={15} /> Unduh PNG
+          </button>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            disabled={rows.length === 0}
+            onClick={() => downloadImage("jpeg")}
+          >
+            <ImageIcon size={15} /> Unduh JPG
+          </button>
+        </div>
+      </section>
+
+      {error && (
+        <div className="m-alert m-alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <section id="report-print" className="m-panel report-preview">
+        <div className="m-panel-head">
+          <div>
+            <h2>Ringkasan Laporan · {deviceStatus.deviceId}</h2>
+            <p>
+              Periode {start || "—"} s.d. {end || "—"} · Sumber: Supabase (
+              <code>public.meteora_telemetry</code>)
+            </p>
+          </div>
+          <span className="m-badge neutral">{stats.count} rekaman</span>
+        </div>
+
+        {loading ? (
+          <div className="m-empty-box">
+            <strong>Memuat rekaman telemetry…</strong>
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="m-empty-box">
+            <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
+            <p>
+              Tidak ada data sensor aktual pada rentang tanggal yang dipilih.
+              Laporan tidak menyertakan nilai buatan.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="m-metrics-grid">
+              <article className="m-metric-card">
+                <span className="m-metric-label">Rata-rata Suhu</span>
+                <div className="m-metric-val">
+                  <strong>
+                    {stats.avgTemp !== null ? stats.avgTemp.toFixed(1) : "—"}
+                  </strong>
+                  {stats.avgTemp !== null && <small>°C</small>}
+                </div>
+              </article>
+              <article className="m-metric-card">
+                <span className="m-metric-label">Rata-rata Kelembapan</span>
+                <div className="m-metric-val">
+                  <strong>
+                    {stats.avgHum !== null ? stats.avgHum.toFixed(1) : "—"}
+                  </strong>
+                  {stats.avgHum !== null && <small>%RH</small>}
+                </div>
+              </article>
+              <article className="m-metric-card">
+                <span className="m-metric-label">Rata-rata Angin</span>
+                <div className="m-metric-val">
+                  <strong>
+                    {stats.avgWind !== null ? stats.avgWind.toFixed(2) : "—"}
+                  </strong>
+                  {stats.avgWind !== null && <small>m/s</small>}
+                </div>
+              </article>
+              <article className="m-metric-card">
+                <span className="m-metric-label">
+                  Arah Angin (Circular Mean)
+                </span>
+                <div className="m-metric-val">
+                  <strong>
+                    {stats.meanWindDir ? stats.meanWindDir.code : "—"}
+                  </strong>
+                  {stats.meanWindDir && (
+                    <small>
+                      {stats.meanWindDir.normalizedDegrees.toFixed(0)}°
+                    </small>
+                  )}
+                </div>
+              </article>
+              <article className="m-metric-card">
+                <span className="m-metric-label">UV Index Terkalibrasi</span>
+                <div className="m-metric-val">
+                  <strong>
+                    {stats.avgUv !== null ? stats.avgUv.toFixed(1) : "—"}
+                  </strong>
+                </div>
+              </article>
+              <article className="m-metric-card">
+                <span className="m-metric-label">Total Rekaman</span>
+                <div className="m-metric-val">
+                  <strong>{stats.count}</strong>
+                </div>
+              </article>
+            </div>
+
+            <div className="history-table-wrap" style={{ marginTop: 18 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Suhu (°C)</th>
+                    <th>RH (%)</th>
+                    <th>Angin (m/s)</th>
+                    <th>Arah Angin</th>
+                    <th>UV Index</th>
+                    <th>GPS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...rows]
+                    .reverse()
+                    .slice(0, 100)
+                    .map((r) => {
+                      const dir = degreesToCompass16(r.wind_direction);
+                      return (
+                        <tr key={r.id}>
+                          <td>{formatTimestamp(r.created_at)}</td>
+                          <td>
+                            {isFiniteNumber(r.temperature)
+                              ? r.temperature.toFixed(1)
+                              : "—"}
+                          </td>
+                          <td>
+                            {isFiniteNumber(r.humidity)
+                              ? r.humidity.toFixed(1)
+                              : "—"}
+                          </td>
+                          <td>
+                            {isFiniteNumber(r.wind_speed)
+                              ? r.wind_speed.toFixed(2)
+                              : "—"}
+                          </td>
+                          <td>
+                            {dir
+                              ? `${dir.normalizedDegrees.toFixed(0)}° ${dir.code}`
+                              : "—"}
+                          </td>
+                          <td>
+                            {isFiniteNumber(r.uv_index) &&
+                            (r.uv_calibrated === true ||
+                              (r.uv_calibrated !== false &&
+                                settings.uvCalibrated))
+                              ? r.uv_index.toFixed(1)
+                              : "—"}
+                          </td>
+                          <td>
+                            {isFiniteNumber(r.latitude) &&
+                            isFiniteNumber(r.longitude) &&
+                            r.gps_fix !== false
+                              ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`
+                              : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          #report-print,
+          #report-print * {
+            visibility: visible !important;
+          }
+          #report-print {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            box-shadow: none !important;
+            border: 0 !important;
+          }
+          .report-controls {
+            display: none !important;
+          }
+        }
+      `}</style>
+    </DashboardShell>
+  );
+}

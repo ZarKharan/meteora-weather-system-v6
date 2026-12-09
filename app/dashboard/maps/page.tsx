@@ -1,5 +1,82 @@
 "use client";
-import dynamic from "next/dynamic";import Link from "next/link";import {CloudSun,Activity,MapPinned,ChartNoAxesCombined,Bot,Users,Settings,FileText,ArrowLeft} from "lucide-react";import ThemeToggle from "@/components/ThemeToggle";
-import RadialNav from "@/components/RadialNav";
-const ManualMap=dynamic(()=>import("@/components/ManualMap"),{ssr:false,loading:()=> <div className="map-loading">Memuat peta satelit…</div>});
-export default function MapsPage(){return <main className="dashboard-page"><RadialNav/><aside className="dash-sidebar"><Link href="/" className="dash-logo"><CloudSun size={25}/><b>METEORA</b></Link><span className="dash-menu-label">MENU NAVIGASI</span><Link className="dash-link" href="/dashboard"><Activity size={18}/> Ringkasan</Link><Link className="dash-link selected" href="/dashboard/maps"><MapPinned size={18}/> Pemetaan lapangan</Link><Link className="dash-link" href="/dashboard#analitik"><ChartNoAxesCombined size={18}/> Analitik</Link><Link className="dash-link" href="/dashboard#ai"><Bot size={18}/> Asisten AI</Link><Link className="dash-link" href="/dashboard/reports"><FileText size={18}/> Laporan</Link><Link className="dash-link" href="/dashboard/users"><Users size={18}/> Pengguna</Link><Link className="dash-link" href="/dashboard/settings"><Settings size={18}/> Pengaturan</Link><a className="dash-link" href="/manual-penggunaan.pdf" target="_blank">Buku Panduan</a></aside><section className="dash-main"><header className="dash-topbar"><div><Link href="/dashboard" className="dash-back"><ArrowLeft size={15}/> Dashboard</Link><h1>Pemetaan Lapangan</h1><p>Peta satelit untuk mengatur titik pengamatan METEORA secara manual.</p></div><div className="dash-top-actions"><ThemeToggle/></div></header><div className="dash-content"><div className="maps-page-intro"><div><span className="welcome-kicker"><MapPinned size={14}/> GEO-SPATIAL WORKSPACE</span><h2>Pilih lokasi pengukuran.</h2><p>Tandai sawah, halaman rumah, area pegunungan, pinggir jalan, atau titik lapangan lain.</p></div><div className="maps-badge">Pin manual · GPS perangkat terpisah</div></div><ManualMap/></div></section></main>}
+
+import dynamic from "next/dynamic";
+import { MapPinned, RefreshCw, Satellite } from "lucide-react";
+import DashboardShell from "@/components/DashboardShell";
+import { useTelemetry } from "@/lib/telemetry/useTelemetry";
+
+const WeatherMap = dynamic(() => import("@/components/WeatherMap"), {
+  ssr: false,
+  loading: () => <div className="map-loading">Memuat peta GPS perangkat…</div>,
+});
+
+const ManualMap = dynamic(() => import("@/components/ManualMap"), {
+  ssr: false,
+  loading: () => <div className="map-loading">Memuat peta lapangan…</div>,
+});
+
+export default function MapsPage() {
+  const { loading, refreshing, latestData, deviceStatus, gpsPosition, refresh } =
+    useTelemetry({
+      range: "24h",
+      limit: 50,
+      autoRefresh: true,
+      redirectOnUnauth: true,
+    });
+
+  return (
+    <DashboardShell
+      title="Pemetaan Geospasial & Lapangan"
+      subtitle="Koordinat GPS aktual perangkat METEORA (terpisah dari penandaan titik manual)."
+      deviceStatus={deviceStatus}
+      actions={
+        <button
+          type="button"
+          className="m-btn m-btn-secondary"
+          onClick={() => void refresh()}
+          disabled={loading || refreshing}
+        >
+          <RefreshCw
+            size={14}
+            className={loading || refreshing ? "spin" : ""}
+          />
+          <span>{loading || refreshing ? "Memuat…" : "Segarkan GPS"}</span>
+        </button>
+      }
+    >
+      {/* Section 1: Real Device GPS Telemetry */}
+      <section className="m-panel">
+        <div className="m-panel-head">
+          <div>
+            <h2>Lokasi GPS Perangkat ({deviceStatus.deviceId})</h2>
+            <p>
+              Sumber: Modul u-blox NEO-M8N / NEO-M10 melalui telemetry Supabase.
+            </p>
+          </div>
+          <Satellite size={18} />
+        </div>
+        <WeatherMap
+          deviceId={deviceStatus.deviceId}
+          gpsPosition={gpsPosition}
+          latestData={latestData}
+          online={deviceStatus.online}
+        />
+      </section>
+
+      {/* Section 2: Separate Manual Field Pin Placement */}
+      <section className="m-panel">
+        <div className="m-panel-head">
+          <div>
+            <h2>Penandaan Titik Pengamatan Manual</h2>
+            <p>
+              Fitur terpisah untuk menandai titik survei lapangan secara manual
+              di browser (bukan koordinat GPS perangkat).
+            </p>
+          </div>
+          <MapPinned size={18} />
+        </div>
+        <ManualMap />
+      </section>
+    </DashboardShell>
+  );
+}

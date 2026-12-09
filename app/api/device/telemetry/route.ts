@@ -1,5 +1,352 @@
 import { NextRequest, NextResponse } from "next/server";
-const base=process.env.NEXT_PUBLIC_SUPABASE_URL;const key=process.env.SUPABASE_SERVICE_ROLE_KEY;const table=`${base}/rest/v1/meteora_telemetry`;
-export async function GET(req:NextRequest){const accessToken=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"");const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;if(!accessToken||!anon)return NextResponse.json({error:"Unauthorized"},{status:401});try{const auth=await fetch(`${base}/auth/v1/user`,{headers:{apikey:anon,Authorization:`Bearer ${accessToken}`},cache:"no-store"});if(!auth.ok)return NextResponse.json({error:"Sesi tidak valid"},{status:401});}catch{return NextResponse.json({error:"Gagal memvalidasi sesi"},{status:502})}if(!base||!key)return NextResponse.json({configured:false,error:"Supabase belum dikonfigurasi"},{status:503});try{const limit=Math.min(100,Math.max(1,Number(req.nextUrl.searchParams.get("limit")||24)));const headers={apikey:key!,Authorization:`Bearer ${key}`};const response=await fetch(`${table}?select=*&device_id=eq.METEORA-001&event_type=eq.data&order=created_at.desc&limit=${limit}`,{headers,cache:"no-store"});const rows=await response.json();if(!response.ok)return NextResponse.json({error:rows?.message||"Gagal membaca Supabase"},{status:502});return NextResponse.json({configured:true,rows,server_time:new Date().toISOString()});}catch{return NextResponse.json({error:"Tidak dapat menghubungi Supabase"},{status:502})}}
-export async function POST(req:NextRequest){const token=req.headers.get("x-device-token");if(!process.env.DEVICE_API_TOKEN||token!==process.env.DEVICE_API_TOKEN)return NextResponse.json({error:"Unauthorized device"},{status:401});if(!base||!key)return NextResponse.json({error:"Supabase belum dikonfigurasi"},{status:503});try{const body=await req.json();const payload={device_id:String(body.device_id||"METEORA-001"),event_type:"data",wifi_connected:Boolean(body.wifi_connected),device_on:body.device_on!==false,temperature:finite(body.temperature),humidity:finite(body.humidity),wind_direction:finite(body.wind_direction),wind_speed:finite(body.wind_speed),uv_index:finite(body.uv_index),latitude:finite(body.latitude),longitude:finite(body.longitude)};const response=await fetch(table,{method:"POST",headers:{apikey:key!,Authorization:`Bearer ${key}`,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify(payload),cache:"no-store"});const result=await response.json();if(!response.ok)return NextResponse.json({error:result?.message||"Gagal menyimpan telemetry"},{status:response.status});return NextResponse.json({ok:true,record:result[0]},{status:201});}catch{return NextResponse.json({error:"Payload JSON tidak valid"},{status:400})}}
-function finite(v:unknown):number|null{return typeof v==="number"&&Number.isFinite(v)?v:null}
+import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const DEFAULT_DEVICE_ID = "METEORA-001";
+const DEVICE_ID_REGEX = /^[A-Za-z0-9_-]{2,48}$/;
+
+function getSupabaseConfig() {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return { base, serviceKey, anonKey };
+}
+
+function parseFiniteInRange(
+  value: unknown,
+  min: number,
+  max: number
+): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return null;
+  if (num < min || num > max) return null;
+  return num;
+}
+
+function parseOptionalInt(
+  value: unknown,
+  min: number,
+  max: number
+): number | null {
+  const num = parseFiniteInRange(value, min, max);
+  return num === null ? null : Math.round(num);
+}
+
+function parseOptionalBool(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (value === "true" || value === 1) return true;
+  if (value === "false" || value === 0) return false;
+  return null;
+}
+
+function parseIsoOrNull(value: string | null): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+}
+
+function computeRangeStartIso(range: string | null): string | null {
+  const now = Date.now();
+  switch (range) {
+    case "1h":
+      return new Date(now - 60 * 60 * 1000).toISOString();
+    case "24h":
+      return new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    case "7d":
+      return new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+    case "30d":
+      return new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
+    default:
+      return null;
+  }
+}
+
+export async function GET(req: NextRequest) {
+  const { base, serviceKey, anonKey } = getSupabaseConfig();
+
+  const accessToken = req.headers
+    .get("authorization")
+    ?.replace(/^Bearer\s+/i, "")
+    .trim();
+
+  if (!accessToken || !anonKey || !base) {
+    return NextResponse.json(
+      { configured: Boolean(base && serviceKey), error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  // Validate Supabase user JWT before reading telemetry
+  try {
+    const authRes = await fetch(`${base}/auth/v1/user`, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      cache: "no-store",
+    });
+    if (!authRes.ok) {
+      return NextResponse.json(
+        { configured: true, error: "Sesi login tidak valid atau telah berakhir." },
+        { status: 401 }
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { configured: true, error: "Gagal memvalidasi sesi pengguna ke Supabase." },
+      { status: 502 }
+    );
+  }
+
+  if (!serviceKey) {
+    return NextResponse.json(
+      {
+        configured: false,
+        error: "SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi di server.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const sp = req.nextUrl.searchParams;
+  const rawDeviceId = (sp.get("device_id") || DEFAULT_DEVICE_ID).trim();
+  const deviceId = DEVICE_ID_REGEX.test(rawDeviceId)
+    ? rawDeviceId
+    : DEFAULT_DEVICE_ID;
+
+  const limitParam = Number(sp.get("limit") || 200);
+  const limit = Number.isFinite(limitParam)
+    ? Math.min(1000, Math.max(1, Math.floor(limitParam)))
+    : 200;
+
+  const range = sp.get("range");
+  const fromIso = parseIsoOrNull(sp.get("from")) || computeRangeStartIso(range);
+  const toIso = parseIsoOrNull(sp.get("to"));
+
+  const tableUrl = `${base}/rest/v1/meteora_telemetry`;
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+  };
+
+  // Build historical data query
+  const historyParams = new URLSearchParams();
+  historyParams.set("select", "*");
+  historyParams.set("device_id", `eq.${deviceId}`);
+  historyParams.set("event_type", "eq.data");
+  historyParams.set("order", "created_at.desc");
+  historyParams.set("limit", String(limit));
+
+  let historyQuery = `${tableUrl}?${historyParams.toString()}`;
+  if (fromIso) historyQuery += `&created_at=gte.${encodeURIComponent(fromIso)}`;
+  if (toIso) historyQuery += `&created_at=lte.${encodeURIComponent(toIso)}`;
+
+  const latestDataQuery = `${tableUrl}?select=*&device_id=eq.${encodeURIComponent(deviceId)}&event_type=eq.data&order=created_at.desc&limit=1`;
+  const latestHeartbeatQuery = `${tableUrl}?select=*&device_id=eq.${encodeURIComponent(deviceId)}&event_type=eq.heartbeat&order=created_at.desc&limit=1`;
+  const latestEventQuery = `${tableUrl}?select=*&device_id=eq.${encodeURIComponent(deviceId)}&order=created_at.desc&limit=1`;
+
+  try {
+    const [historyRes, latestDataRes, latestHbRes, latestEventRes] =
+      await Promise.all([
+        fetch(historyQuery, { headers, cache: "no-store" }),
+        fetch(latestDataQuery, { headers, cache: "no-store" }),
+        fetch(latestHeartbeatQuery, { headers, cache: "no-store" }),
+        fetch(latestEventQuery, { headers, cache: "no-store" }),
+      ]);
+
+    const historyJson = await historyRes.json();
+    if (!historyRes.ok) {
+      return NextResponse.json(
+        {
+          configured: true,
+          error: historyJson?.message || "Gagal membaca data telemetry dari Supabase.",
+        },
+        { status: 502 }
+      );
+    }
+
+    const latestDataJson = latestDataRes.ok ? await latestDataRes.json() : [];
+    const latestHbJson = latestHbRes.ok ? await latestHbRes.json() : [];
+    const latestEventJson = latestEventRes.ok ? await latestEventRes.json() : [];
+
+    const rows: TelemetryRow[] = Array.isArray(historyJson) ? historyJson : [];
+    const latestData: TelemetryRow | null =
+      Array.isArray(latestDataJson) && latestDataJson[0] ? latestDataJson[0] : null;
+    const latestHeartbeat: TelemetryRow | null =
+      Array.isArray(latestHbJson) && latestHbJson[0] ? latestHbJson[0] : null;
+    const latestEvent: TelemetryRow | null =
+      Array.isArray(latestEventJson) && latestEventJson[0] ? latestEventJson[0] : null;
+
+    return NextResponse.json({
+      configured: true,
+      device_id: deviceId,
+      server_time: new Date().toISOString(),
+      latest_data: latestData,
+      latest_heartbeat: latestHeartbeat,
+      latest_event: latestEvent,
+      rows,
+      count: rows.length,
+    });
+  } catch {
+    return NextResponse.json(
+      { configured: true, error: "Tidak dapat menghubungi Supabase saat ini." },
+      { status: 502 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const expectedToken = process.env.DEVICE_API_TOKEN;
+  const providedToken = req.headers.get("x-device-token");
+
+  if (!expectedToken || !providedToken || providedToken !== expectedToken) {
+    return NextResponse.json(
+      { error: "Unauthorized device token." },
+      { status: 401 }
+    );
+  }
+
+  const { base, serviceKey } = getSupabaseConfig();
+  if (!base || !serviceKey) {
+    return NextResponse.json(
+      { error: "Supabase belum dikonfigurasi pada server." },
+      { status: 503 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json(
+        { error: "Body JSON harus berupa objek." },
+        { status: 400 }
+      );
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Payload JSON tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const rawDeviceId =
+    typeof body.device_id === "string" && body.device_id.trim()
+      ? body.device_id.trim()
+      : DEFAULT_DEVICE_ID;
+
+  if (!DEVICE_ID_REGEX.test(rawDeviceId)) {
+    return NextResponse.json(
+      { error: "Format device_id tidak valid (2-48 karakter alfanumerik, _, -)." },
+      { status: 400 }
+    );
+  }
+
+  const rawEventType =
+    typeof body.event_type === "string" ? body.event_type.trim().toLowerCase() : "data";
+  if (rawEventType !== "data" && rawEventType !== "heartbeat") {
+    return NextResponse.json(
+      { error: "event_type harus bernilai 'data' atau 'heartbeat'." },
+      { status: 400 }
+    );
+  }
+  const eventType: TelemetryEventType = rawEventType;
+
+  const rawWindDir = parseFiniteInRange(body.wind_direction, -360, 720);
+  const normalizedWindDir =
+    rawWindDir !== null ? ((rawWindDir % 360) + 360) % 360 : null;
+
+  const corePayload = {
+    device_id: rawDeviceId,
+    event_type: eventType,
+    wifi_connected: parseOptionalBool(body.wifi_connected) ?? false,
+    device_on: parseOptionalBool(body.device_on) ?? true,
+    temperature: parseFiniteInRange(body.temperature, -50, 85),
+    humidity: parseFiniteInRange(body.humidity, 0, 100),
+    wind_direction: normalizedWindDir,
+    wind_speed: parseFiniteInRange(body.wind_speed, 0, 100),
+    uv_index: parseFiniteInRange(body.uv_index, 0, 25),
+    latitude: parseFiniteInRange(body.latitude, -90, 90),
+    longitude: parseFiniteInRange(body.longitude, -180, 180),
+  };
+
+  const extendedFields: Record<string, number | boolean | null> = {};
+  if ("uv_raw" in body) extendedFields.uv_raw = parseFiniteInRange(body.uv_raw, 0, 65535);
+  if ("uv_voltage" in body) extendedFields.uv_voltage = parseFiniteInRange(body.uv_voltage, 0, 10);
+  if ("uv_calibrated" in body) extendedFields.uv_calibrated = parseOptionalBool(body.uv_calibrated);
+  if ("wind_vane_raw" in body) extendedFields.wind_vane_raw = parseFiniteInRange(body.wind_vane_raw, 0, 65535);
+  if ("anemometer_pulses" in body) extendedFields.anemometer_pulses = parseOptionalInt(body.anemometer_pulses, 0, 1_000_000);
+  if ("anemometer_frequency" in body) extendedFields.anemometer_frequency = parseFiniteInRange(body.anemometer_frequency, 0, 100_000);
+  if ("gps_fix" in body) extendedFields.gps_fix = parseOptionalBool(body.gps_fix);
+  if ("satellites" in body) extendedFields.satellites = parseOptionalInt(body.satellites, 0, 64);
+  if ("battery_voltage" in body) extendedFields.battery_voltage = parseFiniteInRange(body.battery_voltage, 0, 30);
+
+  const tableUrl = `${base}/rest/v1/meteora_telemetry`;
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    "Content-Type": "application/json",
+    Prefer: "return=representation",
+  };
+
+  const fullPayload = { ...corePayload, ...extendedFields };
+
+  try {
+    let response = await fetch(tableUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(fullPayload),
+      cache: "no-store",
+    });
+
+    let result = await response.json();
+
+    // Graceful fallback if extended columns have not yet been migrated in Supabase
+    if (
+      !response.ok &&
+      Object.keys(extendedFields).length > 0 &&
+      typeof result?.message === "string" &&
+      result.message.toLowerCase().includes("column")
+    ) {
+      response = await fetch(tableUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(corePayload),
+        cache: "no-store",
+      });
+      result = await response.json();
+      if (response.ok) {
+        return NextResponse.json(
+          {
+            ok: true,
+            record: Array.isArray(result) ? result[0] : result,
+            warning:
+              "Kolom lanjutan belum dimigrasi di Supabase. Jalankan supabase/schema.sql untuk menyimpan field teknis tambahan.",
+          },
+          { status: 201 }
+        );
+      }
+    }
+
+    if (!response.ok) {
+      return NextResponse.json(
+        { error: result?.message || "Gagal menyimpan telemetry ke Supabase." },
+        { status: response.status >= 400 && response.status < 600 ? response.status : 502 }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: true, record: Array.isArray(result) ? result[0] : result },
+      { status: 201 }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Gagal terhubung ke Supabase saat menyimpan telemetry." },
+      { status: 502 }
+    );
+  }
+}

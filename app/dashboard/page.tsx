@@ -1,32 +1,685 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, Bot, CloudSun, Download, MapPin, RefreshCw, Satellite, Thermometer, Wind, ChartNoAxesCombined, LogOut, Users, Settings, Sparkles, Radio, PanelLeftClose, PanelLeftOpen, Sun, Compass, Cable, BrainCircuit } from "lucide-react";
 import dynamic from "next/dynamic";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
-import ThemeToggle from "@/components/ThemeToggle";
-import AIChat from "@/components/AIChat";
-import TourGuide from "@/components/TourGuide";
+import {
+  Activity,
+  Bot,
+  Compass,
+  Download,
+  Droplets,
+  Gauge,
+  MapPin,
+  RefreshCw,
+  Satellite,
+  Sun,
+  Thermometer,
+  Wind,
+} from "lucide-react";
+import DashboardShell from "@/components/DashboardShell";
 import DeviceStatus from "@/components/DeviceStatus";
-import { createBrowserSupabase } from "@/lib/supabase/client";
-const WeatherMap=dynamic(()=>import("@/components/WeatherMap"),{ssr:false,loading:()=> <div className="map-loading">Memuat peta…</div>});
-type Reading={time:string;temperature:number;humidity:number;wind_speed:number;wind_direction:number;uv_index:number;latitude:number;longitude:number;source:string};
-const seed:Reading[]=[{time:"08.00",temperature:25.8,humidity:83,wind_speed:1.2,wind_direction:45,uv_index:1.1,latitude:-7.424,longitude:109.239,source:"Simulasi"},{time:"09.00",temperature:26.7,humidity:80,wind_speed:1.6,wind_direction:70,uv_index:2.4,latitude:-7.424,longitude:109.239,source:"Simulasi"},{time:"10.00",temperature:28.1,humidity:76,wind_speed:2.1,wind_direction:90,uv_index:4.2,latitude:-7.424,longitude:109.239,source:"Simulasi"},{time:"11.00",temperature:29.2,humidity:72,wind_speed:2.8,wind_direction:110,uv_index:6.1,latitude:-7.424,longitude:109.239,source:"Simulasi"},{time:"12.00",temperature:30.1,humidity:69,wind_speed:3.1,wind_direction:125,uv_index:7.3,latitude:-7.424,longitude:109.239,source:"Simulasi"}];
-function classify(r:Reading){if(r.uv_index>=8&&r.humidity<78&&r.wind_speed<5)return {label:"Cerah",detail:"Radiasi UV tinggi dan kelembapan relatif lebih rendah.",confidence:0.78};if(r.humidity>=88&&r.wind_speed<2)return {label:"Berawan / lembap",detail:"Kelembapan tinggi dan angin relatif lemah.",confidence:0.74};if(r.wind_speed>=8)return {label:"Berangin",detail:"Kecepatan angin terukur relatif tinggi.",confidence:0.76};if(r.uv_index<=2&&r.humidity>=80)return {label:"Mendung",detail:"Radiasi UV rendah dengan kelembapan tinggi.",confidence:0.72};return {label:"Cerah berawan",detail:"Kombinasi parameter berada pada rentang menengah.",confidence:0.68};}
-export default function Dashboard(){const [rows,setRows]=useState<Reading[]>(seed),[stamp,setStamp]=useState("Data simulasi"),[sidebarHidden,setSidebarHidden]=useState(false),[simulationEnabled,setSimulationEnabled]=useState(true),[dataMode,setDataMode]=useState<"simulation"|"device">("simulation"),[loading,setLoading]=useState(false);const last=rows[rows.length-1]||seed[seed.length-1];const prediction=useMemo(()=>classify(last),[last]);
-useEffect(()=>{let active=true;createBrowserSupabase().auth.getSession().then(({data})=>{if(active&&!data.session)window.location.replace("/login")}).catch(()=>{if(active)window.location.replace("/login")});return()=>{active=false}},[]);
-useEffect(()=>{if(dataMode!=="simulation"||!simulationEnabled)return;const timer=window.setInterval(()=>{setRows(old=>{const p=old[old.length-1];return [...old.slice(-23),{...p,time:new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}),temperature:+(p.temperature+(Math.random()-.5)*.5).toFixed(1),humidity:+Math.min(100,Math.max(30,p.humidity+(Math.random()-.5)*2)).toFixed(1),wind_speed:+Math.max(0,p.wind_speed+(Math.random()-.5)*.4).toFixed(1),wind_direction:Math.round((p.wind_direction+(Math.random()-.5)*20+360)%360),uv_index:+Math.max(0,Math.min(11,p.uv_index+(Math.random()-.5)*.5)).toFixed(1),source:"Simulasi"}]});setStamp(new Date().toLocaleTimeString("id-ID"))},15000);return()=>window.clearInterval(timer)},[dataMode,simulationEnabled]);
-async function loadDevice(){setLoading(true);try{const {data:{session}}=await createBrowserSupabase().auth.getSession();if(!session)throw new Error("Sesi login berakhir");const res=await fetch("/api/device/telemetry?limit=24",{headers:{Authorization:`Bearer ${session.access_token}`},cache:"no-store"});const json=await res.json();if(!res.ok)throw new Error(json.error||"Gagal mengambil data");const items=(json.rows||[]).filter((x:any)=>x.event_type==="data").reverse().map((x:any)=>({time:new Date(x.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}),temperature:Number(x.temperature??0),humidity:Number(x.humidity??0),wind_speed:Number(x.wind_speed??0),wind_direction:Number(x.wind_direction??0),uv_index:Number(x.uv_index??0),latitude:Number(x.latitude??0),longitude:Number(x.longitude??0),source:"Perangkat"}));if(items.length){setRows(items);setStamp("Perangkat · "+new Date().toLocaleTimeString("id-ID"));}else setStamp("Belum ada telemetry perangkat");}catch(e:any){setStamp(e.message||"Koneksi perangkat gagal")}finally{setLoading(false)}}
-function exportCsv(){const header="waktu,suhu_c,kelembapan_pct,arah_angin_deg,kecepatan_angin_ms,uv_index,latitude,longitude,sumber";const csv=[header,...rows.map(r=>[r.time,r.temperature,r.humidity,r.wind_direction,r.wind_speed,r.uv_index,r.latitude,r.longitude,r.source].join(","))].join("\n");const a=document.createElement("a");const u=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.href=u;a.download="meteora-telemetry.csv";a.click();URL.revokeObjectURL(u)}
-async function logout(){await createBrowserSupabase().auth.signOut();window.location.href="/login"}
-return <main className={`dashboard-page ${sidebarHidden?"sidebar-hidden":""}`}><aside className="dash-sidebar"><Link href="/" className="dash-logo"><CloudSun size={25}/><b>METEORA</b></Link><button className="sidebar-toggle" onClick={()=>setSidebarHidden(!sidebarHidden)} title={sidebarHidden?"Tampilkan menu":"Sembunyikan menu"}>{sidebarHidden?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}<span>{sidebarHidden?"Tampilkan menu":"Sembunyikan menu"}</span></button><span className="dash-menu-label">MENU UTAMA</span><Link className="dash-link selected" href="/dashboard"><Activity size={18}/> Ringkasan</Link><Link className="dash-link" href="/dashboard/maps"><MapPin size={18}/> Pemetaan lapangan</Link><a className="dash-link" href="#analitik"><ChartNoAxesCombined size={18}/> Analitik</a><a className="dash-link" href="#klasifikasi"><BrainCircuit size={18}/> Klasifikasi ML</a><Link className="dash-link" href="/dashboard/equipment"><Radio size={18}/> Komponen alat</Link><Link className="dash-link" href="/dashboard/integration"><Cable size={18}/> Integrasi alat</Link><Link className="dash-link" href="/dashboard/reports"><Download size={18}/> Laporan</Link><a className="dash-link" href="#ai"><Sparkles size={18}/> Tanya AI</a><Link className="dash-link" href="/dashboard/users"><Users size={18}/> Kelola Pengguna</Link><Link className="dash-link" href="/dashboard/settings"><Settings size={18}/> Pengaturan</Link><div className="dash-sidebar-bottom"><div className="device-mini"><i className="live-dot"/> STATUS SISTEM<strong>METEORA-001</strong><small>Purwokerto, Jawa Tengah</small></div><button onClick={logout} className="dash-link logout"><LogOut size={18}/> Keluar</button></div></aside>
-<section className="dash-main"><header className="dash-topbar"><div><Link href="/" className="dash-back"><CloudSun size={15}/> Platform METEORA</Link><h1>Dashboard Stasiun Cuaca</h1><p>Monitoring suhu, angin, radiasi UV, klasifikasi cuaca, dan lokasi.</p></div><div className="dash-top-actions"><ThemeToggle/><select aria-label="Sumber data" value={dataMode} onChange={e=>setDataMode(e.target.value as any)}><option value="simulation">Data simulasi</option><option value="device">Perangkat METEORA</option></select><button className="refresh-button" onClick={dataMode==="device"?loadDevice:()=>{setRows(seed);setStamp("Simulasi dimulai");setSimulationEnabled(true)}} disabled={loading}><RefreshCw size={15}/> {loading?"Memuat…":dataMode==="device"?"Ambil data alat":"Reset simulasi"}</button><button className="refresh-button" onClick={exportCsv}><Download size={15}/> Ekspor CSV</button></div></header>
-<div className="dash-content"><section className="dash-welcome"><div><span className="welcome-kicker"><Sparkles size={14}/> METEORA WEATHER INTELLIGENCE</span><h2>Stasiun Cuaca Portabel AIoT</h2><p>Stasiun Cuaca Portabel Berbasis Artificial Intelligence of Things (AIoT) untuk Monitoring Parameter Suhu Udara, Arah dan Kecepatan Angin, serta Intensitas Radiasi Ultraviolet (UV), dengan Klasifikasi Kondisi Cuaca Berbasis Machine Learning dan Visualisasi Geospasial.</p></div><div className="welcome-clouds"><CloudSun size={60}/><span className="cloud-orbit orbit-a"/><span className="cloud-orbit orbit-b"/></div></section>
-<div className="dash-location"><div className="location-pin"><MapPin size={19}/></div><div><b>Area Pengamatan</b><small>Koordinat dari GPS perangkat jika tersedia · {last.latitude.toFixed(4)}, {last.longitude.toFixed(4)}</small></div><span>Update {stamp}</span></div><div id="status-perangkat"><DeviceStatus/></div>
-<div id="ringkasan" className="dash-metrics"><article className="metric-animated"><div className="dash-metric-icon temp-icon"><Thermometer size={20}/></div><span>Suhu udara</span><strong>{last.temperature.toFixed(1)}<small>°C</small></strong><p>SHT31 · {last.source}</p></article><article className="metric-animated"><div className="dash-metric-icon humidity-icon"><Activity size={20}/></div><span>Kelembapan relatif</span><strong>{last.humidity.toFixed(1)}<small>%</small></strong><p>SHT31 · {last.source}</p></article><article className="metric-animated"><div className="dash-metric-icon wind-icon"><Wind size={20}/></div><span>Kecepatan angin</span><strong>{last.wind_speed.toFixed(1)}<small>m/s</small></strong><p>Cup Anemometer · {last.source}</p></article><article className="metric-animated"><div className="dash-metric-icon ai-icon"><Compass size={20}/></div><span>Arah angin</span><strong>{last.wind_direction.toFixed(0)}<small>°</small></strong><p>Wind Vane · {last.source}</p></article><article className="metric-animated"><div className="dash-metric-icon ai-icon"><Sun size={20}/></div><span>Indeks UV</span><strong>{last.uv_index.toFixed(1)}</strong><p>GUVA-S12SD · {last.source}</p></article><article className="metric-animated"><div className="dash-metric-icon ai-icon"><CloudSun size={20}/></div><span>Klasifikasi kondisi</span><strong className="condition-value">{prediction.label}</strong><p>Decision-tree prototype · bukan prakiraan</p></article></div>
-<div className="dash-two-col"><section className="dash-panel" id="analitik"><div className="dash-panel-head"><div><h2>Analitik Historis</h2><p>Tren suhu dan kelembapan dari data pengamatan</p></div><ChartNoAxesCombined size={19}/></div><div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={rows}><CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)"/><XAxis dataKey="time" tick={{fill:"var(--muted)"}}/><YAxis tick={{fill:"var(--muted)"}}/><Tooltip/><Legend/><Line type="monotone" dataKey="temperature" name="Suhu °C" stroke="#e69a48" strokeWidth={2.5} dot={false}/><Line type="monotone" dataKey="humidity" name="Kelembapan %" stroke="#3297e8" strokeWidth={2.5} dot={false}/></LineChart></ResponsiveContainer></div></section><section className="dash-panel" id="klasifikasi"><div className="dash-panel-head"><div><h2>Klasifikasi Kondisi Cuaca</h2><p>Inferensi decision-tree dari parameter terukur</p></div><BrainCircuit size={20}/></div><div className="prediction-card"><div className="prediction-icon"><CloudSun size={28}/></div><span>HASIL KLASIFIKASI PROTOTIPE</span><strong>{prediction.label}</strong><p>{prediction.detail}</p><div className="classification-track"><span style={{width:`${prediction.confidence*100}%`}}/></div><small>Skor keyakinan heuristik: {(prediction.confidence*100).toFixed(0)}% · bukan probabilitas model terlatih.</small></div><div className="prediction-warning">Model saat ini adalah baseline decision-tree berbasis aturan. Untuk menyebutnya model machine learning terlatih, latih dan validasi menggunakan dataset cuaca berlabel yang representatif.</div></section></div>
-<section className="dash-panel sensor-chart-panel"><div className="dash-panel-head"><div><h2>Analitik Angin dan UV</h2><p>Perubahan kecepatan angin dan indeks UV</p></div><Activity size={19}/></div><div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={rows}><CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)"/><XAxis dataKey="time" tick={{fill:"var(--muted)"}}/><YAxis yAxisId="left" tick={{fill:"var(--muted)"}}/><YAxis yAxisId="right" orientation="right" tick={{fill:"var(--muted)"}}/><Tooltip/><Legend/><Line yAxisId="left" type="monotone" dataKey="wind_speed" name="Kecepatan angin m/s" stroke="#1a9a71" strokeWidth={2.5} dot={false}/><Line yAxisId="right" type="monotone" dataKey="uv_index" name="Indeks UV" stroke="#9876d4" strokeWidth={2.5} dot={false}/></LineChart></ResponsiveContainer></div></section>
-<section className="dash-panel"><div className="dash-panel-head"><div><h2>Pemetaan Geospasial</h2><p>Posisi stasiun berdasarkan koordinat GPS</p></div><Satellite size={19}/></div><WeatherMap/><div className="map-footer"><span><i className="map-pin-dot"/> METEORA-001</span><small>{last.latitude.toFixed(5)}, {last.longitude.toFixed(5)}</small></div></section>
-<section className="dash-panel history-panel"><div className="dash-panel-head"><div><h2>Riwayat Pengukuran</h2><p>{rows.length} titik data · {dataMode==="device"?"perangkat":"simulasi"}</p></div><button className="refresh-button" onClick={exportCsv}><Download size={15}/> Ekspor CSV</button></div><div className="history-table-wrap"><table><thead><tr><th>Waktu</th><th>Suhu °C</th><th>RH %</th><th>Arah °</th><th>Angin m/s</th><th>UV</th><th>Sumber</th></tr></thead><tbody>{[...rows].reverse().map((r,i)=><tr key={i}><td>{r.time}</td><td>{r.temperature.toFixed(1)}</td><td>{r.humidity.toFixed(1)}</td><td>{r.wind_direction.toFixed(0)}</td><td>{r.wind_speed.toFixed(1)}</td><td>{r.uv_index.toFixed(1)}</td><td><span className="table-pill">{r.source}</span></td></tr>)}</tbody></table></div></section>
-<section className="dash-panel"><div className="dash-panel-head"><div><h2>Integrasi perangkat</h2><p>Hubungkan ESP32 dan kirim telemetry ke Supabase melalui API website.</p></div><Cable size={19}/></div><p>Konfigurasi endpoint, token perangkat, format payload, dan status koneksi tersedia pada menu Integrasi Alat.</p><Link className="refresh-button" href="/dashboard/integration">Buka integrasi alat</Link></section>
-<section className="dash-panel main-chat-panel" id="ai"><div className="dash-panel-head"><div><h2>Tanya AI METEORA</h2><p>Tanyakan interpretasi data, sensor, dan kondisi cuaca.</p></div><Bot size={19}/></div><AIChat inline/></section><footer className="dash-footer">© 2026 METEORA · Klasifikasi saat ini merupakan baseline prototipe; data aktual memerlukan koneksi perangkat.</footer></div></section><TourGuide/></main>}
+import WindCompass from "@/components/WindCompass";
+import HistoricalCharts from "@/components/HistoricalCharts";
+import AIChat from "@/components/AIChat";
+import BMKGReference from "@/components/BMKGReference";
+import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
+import type { TimeRangeKey } from "@/lib/telemetry/types";
+import { useTelemetry } from "@/lib/telemetry/useTelemetry";
+import {
+  circularMeanDegrees,
+  classifyWeatherRuleBased,
+  degreesToCompass16,
+  formatTimestamp,
+  getUvCategory,
+  isFiniteNumber,
+  rowsToCsv,
+} from "@/lib/telemetry/utils";
+
+const WeatherMap = dynamic(() => import("@/components/WeatherMap"), {
+  ssr: false,
+  loading: () => <div className="map-loading">Memuat peta GPS…</div>,
+});
+
+export default function DashboardPage() {
+  const [range, setRange] = useState<TimeRangeKey>("24h");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+
+  const fromIso = useMemo(() => {
+    if (range !== "custom" || !customFrom) return undefined;
+    const d = new Date(customFrom);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
+  }, [range, customFrom]);
+
+  const toIso = useMemo(() => {
+    if (range !== "custom" || !customTo) return undefined;
+    const d = new Date(customTo);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
+  }, [range, customTo]);
+
+  const {
+    settings,
+    loading,
+    refreshing,
+    error,
+    lastFetchAt,
+    latestData,
+    rows,
+    deviceStatus,
+    gpsPosition,
+    refresh,
+  } = useTelemetry({
+    range,
+    fromIso,
+    toIso,
+    limit: 400,
+    autoRefresh: true,
+    redirectOnUnauth: true,
+  });
+
+  const windInfo = useMemo(
+    () => degreesToCompass16(latestData?.wind_direction),
+    [latestData]
+  );
+
+  const windCircularMean = useMemo(
+    () => circularMeanDegrees(rows.map((r) => r.wind_direction)),
+    [rows]
+  );
+
+  const uvEffectiveCalibrated = useMemo(() => {
+    if (!latestData) return false;
+    if (latestData.uv_calibrated === true) return true;
+    if (latestData.uv_calibrated === false) return false;
+    return settings.uvCalibrated;
+  }, [latestData, settings.uvCalibrated]);
+
+  const uvCategory = useMemo(
+    () =>
+      getUvCategory(
+        latestData?.uv_index,
+        uvEffectiveCalibrated ? true : false
+      ),
+    [latestData, uvEffectiveCalibrated]
+  );
+
+  const classification = useMemo(
+    () => classifyWeatherRuleBased(latestData),
+    [latestData]
+  );
+
+  const aiTelemetryContext = useMemo(() => {
+    if (!deviceStatus.hasAnyTelemetry) {
+      return `Perangkat: ${deviceStatus.deviceId}. Status: Belum ada data telemetry di Supabase.`;
+    }
+    const parts = [
+      `Perangkat: ${deviceStatus.deviceId}`,
+      `Status koneksi: ${deviceStatus.online ? "Online" : "Offline"}`,
+      `Wi-Fi: ${deviceStatus.wifiConnected ? "Terhubung" : "Tidak terhubung"}`,
+      `Waktu data terakhir: ${latestData?.created_at ? formatTimestamp(latestData.created_at) : "Belum ada"}`,
+      `Suhu (SHT31): ${isFiniteNumber(latestData?.temperature) ? `${latestData.temperature.toFixed(1)} °C` : "Tidak tersedia"}`,
+      `Kelembapan (SHT31): ${isFiniteNumber(latestData?.humidity) ? `${latestData.humidity.toFixed(1)} %RH` : "Tidak tersedia"}`,
+      `Kecepatan Angin (Anemometer): ${isFiniteNumber(latestData?.wind_speed) ? `${latestData.wind_speed.toFixed(2)} m/s` : "Tidak tersedia"}`,
+      `Arah Angin (Wind Vane): ${windInfo ? `${windInfo.normalizedDegrees.toFixed(0)}° (${windInfo.code} - ${windInfo.labelId})` : "Tidak tersedia"}`,
+      `UV Index (GUVA-S12SD): ${uvCategory ? `${uvCategory.index.toFixed(1)} (${uvCategory.category})` : EMPTY_MESSAGES.uvUncalibrated}`,
+      `GPS: ${gpsPosition ? `${gpsPosition.latitude.toFixed(6)}, ${gpsPosition.longitude.toFixed(6)} (Fix aktif)` : EMPTY_MESSAGES.gpsWaiting}`,
+      `Klasifikasi rule-based: ${classification ? classification.label : "Tidak tersedia (input belum lengkap)"}`,
+    ];
+    return parts.join("\n");
+  }, [deviceStatus, latestData, windInfo, uvCategory, gpsPosition, classification]);
+
+  function handleExportCsv() {
+    if (rows.length === 0) return;
+    const csv = rowsToCsv(rows);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `meteora-${deviceStatus.deviceId.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <DashboardShell
+      title="Dashboard Pemantauan Lingkungan"
+      subtitle={`Stasiun Cuaca Portabel AIoT · ${deviceStatus.deviceId} · Sumber: Supabase Telemetry`}
+      deviceStatus={deviceStatus}
+      actions={
+        <>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            onClick={() => void refresh()}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw
+              size={14}
+              className={loading || refreshing ? "spin" : ""}
+            />
+            <span>{loading || refreshing ? "Memuat…" : "Segarkan"}</span>
+          </button>
+          <button
+            type="button"
+            className="m-btn m-btn-primary"
+            onClick={handleExportCsv}
+            disabled={rows.length === 0}
+          >
+            <Download size={14} />
+            <span>Ekspor CSV</span>
+          </button>
+        </>
+      }
+    >
+      {/* 1. Device Status & Sensor Health */}
+      <DeviceStatus
+        status={deviceStatus}
+        loading={loading}
+        error={error}
+        lastFetchAt={lastFetchAt}
+      />
+
+      {/* 2. Primary Sensor Parameter Cards */}
+      <section className="m-section" id="sensor">
+        <div className="m-section-head">
+          <h2>Parameter Sensor Aktual</h2>
+          <span>
+            {latestData?.created_at
+              ? `Pengukuran terakhir: ${formatTimestamp(latestData.created_at)}`
+              : EMPTY_MESSAGES.noTelemetry}
+          </span>
+        </div>
+
+        <div className="m-metrics-grid">
+          {/* Temperature — SHT31 */}
+          <article className="m-metric-card accent-temp">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Suhu Udara</span>
+              <span className="m-metric-icon icon-temp">
+                <Thermometer size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val">
+              {isFiniteNumber(latestData?.temperature) ? (
+                <>
+                  <strong>{latestData.temperature.toFixed(1)}</strong>
+                  <small>°C</small>
+                </>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>Sensor: SHT31 (I²C)</span>
+              <span>
+                {isFiniteNumber(latestData?.temperature)
+                  ? formatTimestamp(latestData?.created_at, false)
+                  : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+          </article>
+
+          {/* Relative Humidity — SHT31 */}
+          <article className="m-metric-card accent-hum">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Kelembapan Relatif</span>
+              <span className="m-metric-icon icon-hum">
+                <Droplets size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val">
+              {isFiniteNumber(latestData?.humidity) ? (
+                <>
+                  <strong>{latestData.humidity.toFixed(1)}</strong>
+                  <small>%RH</small>
+                </>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>Sensor: SHT31 (I²C)</span>
+              <span>
+                {isFiniteNumber(latestData?.humidity)
+                  ? formatTimestamp(latestData?.created_at, false)
+                  : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+          </article>
+
+          {/* Wind Speed — Cup Anemometer */}
+          <article className="m-metric-card accent-wind">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Kecepatan Angin</span>
+              <span className="m-metric-icon icon-wind">
+                <Wind size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val">
+              {isFiniteNumber(latestData?.wind_speed) ? (
+                <>
+                  <strong>{latestData.wind_speed.toFixed(2)}</strong>
+                  <small>m/s</small>
+                </>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>Cup Anemometer</span>
+              <span>
+                {isFiniteNumber(latestData?.anemometer_frequency)
+                  ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
+                  : isFiniteNumber(latestData?.anemometer_pulses)
+                  ? `${latestData.anemometer_pulses} pulsa`
+                  : isFiniteNumber(latestData?.wind_speed)
+                  ? "Faktor kalibrasi firmware"
+                  : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+          </article>
+
+          {/* Wind Direction — Wind Vane */}
+          <article className="m-metric-card accent-wind">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Arah Angin</span>
+              <span className="m-metric-icon icon-wind">
+                <Compass size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val">
+              {windInfo ? (
+                <>
+                  <strong>{windInfo.code}</strong>
+                  <small>{windInfo.normalizedDegrees.toFixed(0)}°</small>
+                </>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>Wind Vane (16 arah)</span>
+              <span>
+                {windInfo ? windInfo.labelId : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+          </article>
+
+          {/* UV Radiation — GUVA-S12SD */}
+          <article className="m-metric-card accent-uv">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Radiasi Ultraviolet</span>
+              <span className="m-metric-icon icon-uv">
+                <Sun size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val">
+              {uvCategory ? (
+                <>
+                  <strong>{uvCategory.index.toFixed(1)}</strong>
+                  <small>{uvCategory.category}</small>
+                </>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>GUVA-S12SD</span>
+              <span>
+                {uvCategory
+                  ? uvCategory.labelId
+                  : isFiniteNumber(latestData?.uv_voltage)
+                  ? `${latestData.uv_voltage.toFixed(3)} V (belum terkalibrasi)`
+                  : EMPTY_MESSAGES.uvUncalibrated}
+              </span>
+            </div>
+          </article>
+
+          {/* GPS Position — u-blox NEO-M8N / M10 */}
+          <article className="m-metric-card accent-gps">
+            <div className="m-metric-top">
+              <span className="m-metric-label">Posisi GPS</span>
+              <span className="m-metric-icon icon-gps">
+                <Satellite size={17} />
+              </span>
+            </div>
+            <div className="m-metric-val m-metric-val-sm">
+              {gpsPosition ? (
+                <strong>
+                  {gpsPosition.latitude.toFixed(5)},{" "}
+                  {gpsPosition.longitude.toFixed(5)}
+                </strong>
+              ) : (
+                <strong className="m-na">—</strong>
+              )}
+            </div>
+            <div className="m-metric-meta">
+              <span>u-blox NEO-M8N / M10</span>
+              <span>
+                {gpsPosition
+                  ? gpsPosition.satellites !== null
+                    ? `Fix aktif · ${gpsPosition.satellites} satelit`
+                    : "GPS Fix aktif"
+                  : EMPTY_MESSAGES.gpsWaiting}
+              </span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* 3. Wind Analysis & UV Technical Monitoring */}
+      <div className="m-two-col">
+        <section className="m-panel" id="angin">
+          <div className="m-panel-head">
+            <div>
+              <h2>Analisis Arah & Kecepatan Angin</h2>
+              <p>Wind Vane (kompas 16 arah) & Cup Anemometer</p>
+            </div>
+            <Wind size={18} />
+          </div>
+
+          <WindCompass
+            degrees={latestData?.wind_direction}
+            windSpeed={latestData?.wind_speed}
+            windVaneRaw={latestData?.wind_vane_raw}
+            updatedAt={latestData?.created_at}
+            circularMeanDeg={windCircularMean}
+          />
+
+          <div className="m-sub-tech-row">
+            <div>
+              <span>Pulsa Anemometer</span>
+              <strong>
+                {isFiniteNumber(latestData?.anemometer_pulses)
+                  ? `${latestData.anemometer_pulses} pulsa`
+                  : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Frekuensi Pulsa</span>
+              <strong>
+                {isFiniteNumber(latestData?.anemometer_frequency)
+                  ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
+                  : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Status Kalibrasi</span>
+              <strong>{settings.windCalibrationNote}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section className="m-panel" id="uv">
+          <div className="m-panel-head">
+            <div>
+              <h2>Monitoring Radiasi UV (GUVA-S12SD)</h2>
+              <p>Pembacaan UV Index, kategori risiko, dan sinyal analog ADC</p>
+            </div>
+            <Sun size={18} />
+          </div>
+
+          {uvCategory ? (
+            <div className="m-uv-hero">
+              <div className="m-uv-score">
+                <span>UV INDEX TERKALIBRASI</span>
+                <strong>{uvCategory.index.toFixed(1)}</strong>
+              </div>
+              <span
+                className="m-uv-pill"
+                style={{
+                  color: uvCategory.color,
+                  backgroundColor: uvCategory.bgColor,
+                }}
+              >
+                {uvCategory.category} · {uvCategory.labelId}
+              </span>
+            </div>
+          ) : (
+            <div className="m-alert m-alert-info">
+              <strong>{EMPTY_MESSAGES.uvUncalibrated}</strong>
+              <p>
+                Sistem tidak mengonversi tegangan mentah ke UV Index tanpa kurva
+                kalibrasi terverifikasi. Data teknis ADC/tegangan tetap
+                ditampilkan di bawah bila tersedia dari ESP32.
+              </p>
+            </div>
+          )}
+
+          <dl className="m-tech-list m-tech-list-spaced">
+            <div>
+              <dt>Nilai ADC Mentah (uv_raw)</dt>
+              <dd>
+                {isFiniteNumber(latestData?.uv_raw) ? latestData.uv_raw : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Tegangan Analog (uv_voltage)</dt>
+              <dd>
+                {isFiniteNumber(latestData?.uv_voltage)
+                  ? `${latestData.uv_voltage.toFixed(3)} V`
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Status Kalibrasi</dt>
+              <dd>
+                {uvEffectiveCalibrated
+                  ? "Terkalibrasi (dikonfirmasi)"
+                  : "Belum terkalibrasi"}
+              </dd>
+            </div>
+            <div>
+              <dt>Waktu Pembacaan</dt>
+              <dd>{formatTimestamp(latestData?.created_at)}</dd>
+            </div>
+          </dl>
+
+          <div className="m-uv-scale" aria-label="Skala kategori UV WHO">
+            <span className="uv-s1">0–2 Low</span>
+            <span className="uv-s2">3–5 Mod</span>
+            <span className="uv-s3">6–7 High</span>
+            <span className="uv-s4">8–10 V.High</span>
+            <span className="uv-s5">11+ Ext</span>
+          </div>
+        </section>
+      </div>
+
+      {/* 4. Geospatial Monitoring (Real GPS) */}
+      <section className="m-panel" id="gps">
+        <div className="m-panel-head m-panel-head-wrap">
+          <div>
+            <h2>Pemetaan Geospasial (GPS Perangkat)</h2>
+            <p>
+              Koordinat aktual dari modul u-blox NEO-M8N / NEO-M10 pada stasiun
+              METEORA.
+            </p>
+          </div>
+          <Link href="/dashboard/maps" className="m-btn m-btn-secondary">
+            <MapPin size={14} /> Buka Pemetaan Manual
+          </Link>
+        </div>
+
+        <WeatherMap
+          deviceId={deviceStatus.deviceId}
+          gpsPosition={gpsPosition}
+          latestData={latestData}
+          online={deviceStatus.online}
+        />
+      </section>
+
+      {/* 5. Historical Analytics */}
+      <HistoricalCharts
+        rows={rows}
+        range={range}
+        onRangeChange={setRange}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomFromChange={setCustomFrom}
+        onCustomToChange={setCustomTo}
+        uvCalibratedGlobal={settings.uvCalibrated}
+        onExportCsv={handleExportCsv}
+      />
+
+      {/* 6. Rule-Based Classification & BMKG Reference */}
+      <div className="m-two-col">
+        <section className="m-panel" id="klasifikasi">
+          <div className="m-panel-head">
+            <div>
+              <h2>Rule-based Weather Classification</h2>
+              <p>
+                Klasifikasi kondisi cuaca berbasis ambang parameter sensor
+                aktual (bukan model ML terlatih).
+              </p>
+            </div>
+            <Gauge size={18} />
+          </div>
+
+          {classification ? (
+            <div className="m-class-box">
+              <span className="m-class-method">{classification.method}</span>
+              <strong>{classification.label}</strong>
+              <p>{classification.detail}</p>
+              <div className="m-class-params">
+                {classification.parametersUsed.map((p) => (
+                  <div key={p.name}>
+                    <span>{p.name}</span>
+                    <b>{p.value}</b>
+                  </div>
+                ))}
+              </div>
+              <small className="m-class-note">
+                Catatan: Ini adalah klasifikasi heuristik berbasis aturan dari
+                data sensor lokal saat ini, bukan prakiraan cuaca resmi atau
+                model Machine Learning terlatih.
+              </small>
+            </div>
+          ) : (
+            <div className="m-empty-box">
+              <strong>Klasifikasi tidak tersedia</strong>
+              <p>
+                Diperlukan pembacaan aktual suhu (SHT31), kelembapan (SHT31),
+                dan kecepatan angin (Cup Anemometer) yang valid untuk
+                menghasilkan klasifikasi berbasis aturan.
+              </p>
+            </div>
+          )}
+        </section>
+
+        <BMKGReference />
+      </div>
+
+      {/* 7. Telemetry Table */}
+      <section className="m-panel">
+        <div className="m-panel-head m-panel-head-wrap">
+          <div>
+            <h2>Tabel Rekaman Telemetry</h2>
+            <p>
+              Menampilkan maksimal 50 rekaman terbaru dari {rows.length} data
+              pada rentang terpilih.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="m-btn m-btn-secondary"
+            onClick={handleExportCsv}
+            disabled={rows.length === 0}
+          >
+            <Download size={14} /> Ekspor CSV ({rows.length})
+          </button>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="m-empty-box">
+            <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
+          </div>
+        ) : (
+          <div className="history-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Suhu (°C)</th>
+                  <th>RH (%)</th>
+                  <th>Angin (m/s)</th>
+                  <th>Arah Angin</th>
+                  <th>UV Index</th>
+                  <th>GPS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...rows]
+                  .reverse()
+                  .slice(0, 50)
+                  .map((r) => {
+                    const dir = degreesToCompass16(r.wind_direction);
+                    return (
+                      <tr key={r.id}>
+                        <td>{formatTimestamp(r.created_at)}</td>
+                        <td>
+                          {isFiniteNumber(r.temperature)
+                            ? r.temperature.toFixed(1)
+                            : "—"}
+                        </td>
+                        <td>
+                          {isFiniteNumber(r.humidity)
+                            ? r.humidity.toFixed(1)
+                            : "—"}
+                        </td>
+                        <td>
+                          {isFiniteNumber(r.wind_speed)
+                            ? r.wind_speed.toFixed(2)
+                            : "—"}
+                        </td>
+                        <td>
+                          {dir
+                            ? `${dir.normalizedDegrees.toFixed(0)}° ${dir.code}`
+                            : "—"}
+                        </td>
+                        <td>
+                          {isFiniteNumber(r.uv_index) &&
+                          (r.uv_calibrated === true ||
+                            (r.uv_calibrated !== false &&
+                              settings.uvCalibrated))
+                            ? r.uv_index.toFixed(1)
+                            : "—"}
+                        </td>
+                        <td>
+                          {isFiniteNumber(r.latitude) &&
+                          isFiniteNumber(r.longitude) &&
+                          r.gps_fix !== false
+                            ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`
+                            : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 8. AI Technical Assistant */}
+      <section className="m-panel" id="ai">
+        <div className="m-panel-head">
+          <div>
+            <h2>Asisten Teknis METEORA</h2>
+            <p>
+              Interpretasi data sensor aktual, penjelasan perangkat keras, dan
+              bantuan teknis.
+            </p>
+          </div>
+          <Bot size={18} />
+        </div>
+        <AIChat telemetryContext={aiTelemetryContext} />
+      </section>
+
+      <footer className="dash-footer">
+        METEORA AIoT Weather Station · Data telemetry bersumber dari Supabase
+        (tabel <code>public.meteora_telemetry</code>).
+      </footer>
+    </DashboardShell>
+  );
+}
