@@ -4,19 +4,20 @@ export const DEFAULT_DEVICE_ID = "meteora-esp32-01";
 
 /**
  * Centralized device connectivity thresholds (seconds).
- * - Online: latest heartbeat or telemetry event received within 60 seconds and device_on !== false.
- * - Receiving Data: latest `data` telemetry event received within 30 seconds while online.
+ * - Online: latest heartbeat or telemetry event received within 18 seconds and device_on !== false.
+ *   (ESP32 transmits every 8s, so a dropped hotspot/power loss is detected rapidly without false flickers.)
+ * - Receiving Data: latest `data` telemetry event received within 15 seconds while online.
  */
-export const DEVICE_ONLINE_TIMEOUT_SEC = 60;
-export const DATA_ACTIVE_TIMEOUT_SEC = 30;
+export const DEVICE_ONLINE_TIMEOUT_SEC = 18;
+export const DATA_ACTIVE_TIMEOUT_SEC = 15;
 
-export const DEFAULT_REFRESH_INTERVAL_MS = 10_000;
+export const DEFAULT_REFRESH_INTERVAL_MS = 3_000;
 
 export const REFRESH_INTERVAL_OPTIONS = [
+  { label: "3 detik (Realtime)", value: 3_000 },
   { label: "5 detik", value: 5_000 },
-  { label: "10 detik (Rekomendasi)", value: 10_000 },
+  { label: "10 detik", value: 10_000 },
   { label: "30 detik", value: 30_000 },
-  { label: "60 detik", value: 60_000 },
 ] as const;
 
 export const DEFAULT_SETTINGS: DashboardSettings = {
@@ -28,7 +29,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   uvCalibrated: false,
 };
 
-export const SETTINGS_STORAGE_KEY = "meteora-settings-v3";
+export const SETTINGS_STORAGE_KEY = "meteora-settings-v4";
 
 /**
  * Standard meteorological wind direction convention:

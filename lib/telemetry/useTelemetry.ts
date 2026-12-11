@@ -43,6 +43,7 @@ export interface UseTelemetryState {
   rows: TelemetryRow[];
   deviceStatus: DeviceStatusInfo;
   gpsPosition: GpsPosition | null;
+  realtimeConnected: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -64,11 +65,14 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serverTime, setServerTime] = useState<string | null>(null);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [nowTickMs, setNowTickMs] = useState(() => Date.now());
   const [lastFetchAt, setLastFetchAt] = useState<string | null>(null);
   const [latestData, setLatestData] = useState<TelemetryRow | null>(null);
   const [latestHeartbeat, setLatestHeartbeat] = useState<TelemetryRow | null>(null);
   const [latestEvent, setLatestEvent] = useState<TelemetryRow | null>(null);
   const [rows, setRows] = useState<TelemetryRow[]>([]);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const hasLoadedOnce = useRef(false);
@@ -80,6 +84,15 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  // 1-second live watchdog clock so online/offline & age indicators update instantaneously every second
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const id = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [autoRefresh]);
 
   const fetchTelemetry = useCallback(async () => {
     abortRef.current?.abort();
@@ -136,13 +149,19 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
         throw new Error(json.error || `Gagal memuat telemetry (HTTP ${res.status}).`);
       }
 
+      const fetchedNow = Date.now();
+      const srvMs = json.server_time ? new Date(json.server_time).getTime() : fetchedNow;
+      if (Number.isFinite(srvMs)) {
+        setClockOffsetMs(srvMs - fetchedNow);
+      }
+
       setConfigured(json.configured);
       setServerTime(json.server_time);
-      setLastFetchAt(new Date().toISOString());
+      setNowTickMs(fetchedNow);
+      setLastFetchAt(new Date(fetchedNow).toISOString());
       setLatestData(json.latest_data ?? null);
       setLatestHeartbeat(json.latest_heartbeat ?? null);
       setLatestEvent(json.latest_event ?? null);
-      // Store chronological order (oldest -> newest) for charts
       const chronological = Array.isArray(json.rows) ? [...json.rows].reverse() : [];
       setRows(chronological);
       setError(null);
@@ -160,7 +179,66 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     }
   }, [settings.deviceId, limit, range, fromIso, toIso, redirectOnUnauth]);
 
-  // Initial fetch & periodic polling (pauses when tab is hidden)
+  // Supabase Realtime instant push subscription for sub-second updates when ESP32 posts a row
+  useEffect(() => {
+    if (!autoRefresh) return;
+    let active = true;
+    const deviceId = settings.deviceId || DEFAULT_DEVICE_ID;
+
+    let supabase: ReturnType<typeof createBrowserSupabase> | null = null;
+    try {
+      supabase = createBrowserSupabase();
+    } catch {
+      return;
+    }
+
+    const channel = supabase
+      .channel(`meteora-live-${deviceId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "meteora_telemetry",
+          filter: `device_id=eq.${deviceId}`,
+        },
+        (payload) => {
+          if (!active) return;
+          const incoming = payload.new as TelemetryRow | undefined;
+          if (!incoming || typeof incoming.id !== "number") return;
+
+          const now = Date.now();
+          setNowTickMs(now);
+          setLastFetchAt(new Date(now).toISOString());
+          setLatestEvent(incoming);
+          if (incoming.event_type === "heartbeat") {
+            setLatestHeartbeat(incoming);
+          } else if (incoming.event_type === "data") {
+            setLatestData(incoming);
+            setRows((prev) => {
+              if (prev.some((r) => r.id === incoming.id)) return prev;
+              const next = [...prev, incoming];
+              return next.length > limit ? next.slice(next.length - limit) : next;
+            });
+          }
+          setError(null);
+        }
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        setRealtimeConnected(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      active = false;
+      setRealtimeConnected(false);
+      if (supabase) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [autoRefresh, settings.deviceId, limit]);
+
+  // Initial fetch & fast periodic fallback polling (pauses when tab is hidden)
   useEffect(() => {
     void fetchTelemetry();
 
@@ -171,11 +249,11 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     }
 
     const intervalMs = Math.max(
-      5000,
+      3000,
       settings.refreshIntervalMs || DEFAULT_REFRESH_INTERVAL_MS
     );
 
-    let timer: number | null = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchTelemetry();
       }
@@ -190,10 +268,16 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
 
     return () => {
       abortRef.current?.abort();
-      if (timer !== null) window.clearInterval(timer);
+      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [fetchTelemetry, autoRefresh, settings.refreshIntervalMs]);
+
+  // Re-evaluate device status every second against server-synced live clock
+  const effectiveNowIso = useMemo(
+    () => new Date(nowTickMs + clockOffsetMs).toISOString(),
+    [nowTickMs, clockOffsetMs]
+  );
 
   const deviceStatus = useMemo(
     () =>
@@ -202,15 +286,14 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
         latestHeartbeat,
         latestData,
         latestEvent,
-        serverTime
+        effectiveNowIso
       ),
-    [settings.deviceId, latestHeartbeat, latestData, latestEvent, serverTime]
+    [settings.deviceId, latestHeartbeat, latestData, latestEvent, effectiveNowIso]
   );
 
   const gpsPosition = useMemo(() => {
     const direct = extractValidGps(latestData);
     if (direct) return direct;
-    // Check most recent row in history with valid GPS fix
     for (let i = rows.length - 1; i >= 0; i -= 1) {
       const candidate = extractValidGps(rows[i]);
       if (candidate) return candidate;
@@ -232,6 +315,7 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     rows,
     deviceStatus,
     gpsPosition,
+    realtimeConnected,
     refresh: fetchTelemetry,
   };
 }

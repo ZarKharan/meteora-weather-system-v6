@@ -105,3 +105,17 @@ grant usage on schema public to authenticated, service_role;
 grant all privileges on table public.meteora_telemetry to service_role;
 grant usage, select on sequence public.meteora_telemetry_id_seq to service_role;
 grant select on table public.meteora_telemetry to authenticated;
+
+-- Enable Supabase Realtime push for meteora_telemetry (idempotent)
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'meteora_telemetry'
+  ) then
+    alter publication supabase_realtime add table public.meteora_telemetry;
+  end if;
+end $$;

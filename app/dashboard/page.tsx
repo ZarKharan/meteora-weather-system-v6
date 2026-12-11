@@ -5,20 +5,16 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   Bot,
-  Clock,
-  Compass,
   Download,
-  Droplets,
   Gauge,
   MapPin,
   RefreshCw,
-  Satellite,
   Sun,
-  Thermometer,
   Wind,
 } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import DeviceStatus from "@/components/DeviceStatus";
+import SensorInstrumentDeck from "@/components/SensorInstrumentDeck";
 import WindCompass from "@/components/WindCompass";
 import HistoricalCharts from "@/components/HistoricalCharts";
 import AIChat from "@/components/AIChat";
@@ -69,6 +65,7 @@ export default function DashboardPage() {
     rows,
     deviceStatus,
     gpsPosition,
+    realtimeConnected,
     refresh,
   } = useTelemetry({
     range,
@@ -326,315 +323,26 @@ export default function DashboardPage() {
         lastFetchAt={lastFetchAt}
       />
 
-      {/* 2. Primary Sensor Parameter Cards */}
-      <section className="m-section" id="sensor">
-        <div className="m-section-head">
-          <h2>
-            Parameter Sensor Aktual{" "}
-            {!isOnline && (
-              <span className="m-offline-tag">OFFLINE · RESET KE 0</span>
-            )}
-          </h2>
-          <span>
-            {latestData?.created_at
-              ? `Pengukuran terakhir: ${formatTimestamp(latestData.created_at)}`
-              : EMPTY_MESSAGES.noTelemetry}
-          </span>
-        </div>
-
-        <div className="m-metrics-grid">
-          {/* Temperature — SHT31 */}
-          <article
-            className={`m-metric-card accent-temp ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Suhu Udara</span>
-              <span className="m-metric-icon icon-temp">
-                <Thermometer size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0.0</strong>
-                  <small>°C</small>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : isFiniteNumber(latestData?.temperature) ? (
-                <>
-                  <strong>{latestData.temperature.toFixed(1)}</strong>
-                  <small>°C</small>
-                </>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>Sensor: SHT31 (I²C)</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : isFiniteNumber(latestData?.temperature)
-                  ? formatTimestamp(latestData?.created_at)
-                  : EMPTY_MESSAGES.sensorUnavailable}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {lastTemp
-                  ? `Riwayat terakhir: ${lastTemp.value.toFixed(1)} °C · ${formatTimestamp(lastTemp.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data suhu"}
-              </span>
-            </div>
-          </article>
-
-          {/* Relative Humidity — SHT31 */}
-          <article
-            className={`m-metric-card accent-hum ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Kelembapan Relatif</span>
-              <span className="m-metric-icon icon-hum">
-                <Droplets size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0.0</strong>
-                  <small>%RH</small>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : isFiniteNumber(latestData?.humidity) ? (
-                <>
-                  <strong>{latestData.humidity.toFixed(1)}</strong>
-                  <small>%RH</small>
-                </>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>Sensor: SHT31 (I²C)</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : isFiniteNumber(latestData?.humidity)
-                  ? formatTimestamp(latestData?.created_at)
-                  : EMPTY_MESSAGES.sensorUnavailable}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {lastHumidity
-                  ? `Riwayat terakhir: ${lastHumidity.value.toFixed(1)} %RH · ${formatTimestamp(lastHumidity.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data kelembapan"}
-              </span>
-            </div>
-          </article>
-
-          {/* Wind Speed — Cup Anemometer */}
-          <article
-            className={`m-metric-card accent-wind ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Kecepatan Angin</span>
-              <span className="m-metric-icon icon-wind">
-                <Wind size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0.00</strong>
-                  <small>
-                    {lastWind?.value.calibrated ? "m/s" : "Hz"}
-                  </small>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : isFiniteNumber(latestData?.wind_speed) ? (
-                <>
-                  <strong>{latestData.wind_speed.toFixed(2)}</strong>
-                  <small>m/s</small>
-                </>
-              ) : isFiniteNumber(latestData?.anemometer_frequency) ? (
-                <>
-                  <strong>{latestData.anemometer_frequency.toFixed(2)}</strong>
-                  <small>Hz (raw)</small>
-                </>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>Cup Anemometer</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : isFiniteNumber(latestData?.wind_speed)
-                  ? isFiniteNumber(latestData?.anemometer_frequency)
-                    ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
-                    : "Faktor kalibrasi firmware"
-                  : isFiniteNumber(latestData?.anemometer_pulses)
-                  ? `${latestData.anemometer_pulses} pulsa · belum terkalibrasi m/s`
-                  : EMPTY_MESSAGES.sensorUnavailable}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {lastWind && lastWindSummaryText
-                  ? `Riwayat terakhir: ${lastWindSummaryText} · ${formatTimestamp(lastWind.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data angin"}
-              </span>
-            </div>
-          </article>
-
-          {/* Wind Direction — Wind Vane */}
-          <article
-            className={`m-metric-card accent-wind ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Arah Angin</span>
-              <span className="m-metric-icon icon-wind">
-                <Compass size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0°</strong>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : windInfo ? (
-                <>
-                  <strong>{windInfo.code}</strong>
-                  <small>{windInfo.normalizedDegrees.toFixed(0)}°</small>
-                </>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>Wind Vane (16 arah)</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : windInfo
-                  ? windInfo.labelId
-                  : EMPTY_MESSAGES.sensorUnavailable}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {lastWindDir && lastWindDirInfo
-                  ? `Riwayat terakhir: ${lastWindDirInfo.normalizedDegrees.toFixed(0)}° ${lastWindDirInfo.code} (${lastWindDirInfo.labelId}) · ${formatTimestamp(lastWindDir.createdAt)}`
-                  : lastWindVaneRaw
-                  ? `Riwayat terakhir: Raw ADC ${lastWindVaneRaw.value} (belum dikalibrasi) · ${formatTimestamp(lastWindVaneRaw.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data arah angin"}
-              </span>
-            </div>
-          </article>
-
-          {/* UV Radiation — GUVA-S12SD */}
-          <article
-            className={`m-metric-card accent-uv ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Radiasi Ultraviolet</span>
-              <span className="m-metric-icon icon-uv">
-                <Sun size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0.0</strong>
-                  <small>{uvEffectiveCalibrated ? "UVI" : "V"}</small>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : uvCategory ? (
-                <>
-                  <strong>{uvCategory.index.toFixed(1)}</strong>
-                  <small>{uvCategory.category}</small>
-                </>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>GUVA-S12SD</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : uvCategory
-                  ? uvCategory.labelId
-                  : isFiniteNumber(latestData?.uv_voltage)
-                  ? `${latestData.uv_voltage.toFixed(3)} V (belum terkalibrasi)`
-                  : EMPTY_MESSAGES.uvUncalibrated}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {lastUv && lastUvSummaryText
-                  ? `Riwayat terakhir: ${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data UV"}
-              </span>
-            </div>
-          </article>
-
-          {/* GPS Position — u-blox NEO-M8N / M10 */}
-          <article
-            className={`m-metric-card accent-gps ${!isOnline ? "is-offline" : ""}`}
-          >
-            <div className="m-metric-top">
-              <span className="m-metric-label">Posisi GPS</span>
-              <span className="m-metric-icon icon-gps">
-                <Satellite size={17} />
-              </span>
-            </div>
-            <div className="m-metric-val m-metric-val-sm">
-              {!isOnline ? (
-                <>
-                  <strong className="m-na">0.00000, 0.00000</strong>
-                  <span className="m-offline-tag">OFFLINE</span>
-                </>
-              ) : gpsPosition ? (
-                <strong>
-                  {gpsPosition.latitude.toFixed(5)},{" "}
-                  {gpsPosition.longitude.toFixed(5)}
-                </strong>
-              ) : (
-                <strong className="m-na">—</strong>
-              )}
-            </div>
-            <div className="m-metric-meta">
-              <span>u-blox NEO-M8N / M10</span>
-              <span>
-                {!isOnline
-                  ? "Alat sedang mati"
-                  : gpsPosition
-                  ? gpsPosition.satellites !== null
-                    ? `Fix aktif · ${gpsPosition.satellites} satelit`
-                    : "GPS Fix aktif"
-                  : EMPTY_MESSAGES.gpsWaiting}
-              </span>
-            </div>
-            <div className="m-last-history">
-              <Clock size={12} />
-              <span>
-                {gpsPosition
-                  ? `Riwayat terakhir: ${gpsPosition.latitude.toFixed(5)}, ${gpsPosition.longitude.toFixed(5)} · ${formatTimestamp(gpsPosition.updatedAt)}`
-                  : "Riwayat terakhir: Belum ada fix GPS"}
-              </span>
-            </div>
-          </article>
-        </div>
-      </section>
+      {/* 2. Interactive Environmental Instrument Deck */}
+      <SensorInstrumentDeck
+        isOnline={isOnline}
+        realtimeConnected={realtimeConnected}
+        latestData={latestData}
+        rows={rows}
+        lastTemp={lastTemp}
+        lastHumidity={lastHumidity}
+        lastWind={lastWind}
+        lastWindSummaryText={lastWindSummaryText}
+        lastWindDir={lastWindDir}
+        lastWindDirInfo={lastWindDirInfo}
+        lastWindVaneRaw={lastWindVaneRaw}
+        windInfo={windInfo}
+        uvCategory={uvCategory}
+        uvEffectiveCalibrated={uvEffectiveCalibrated}
+        lastUv={lastUv}
+        lastUvSummaryText={lastUvSummaryText}
+        gpsPosition={gpsPosition}
+      />
 
       {/* 3. Wind Analysis & UV Technical Monitoring */}
       <div className="m-two-col">

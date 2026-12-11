@@ -361,7 +361,7 @@ export function loadDashboardSettings(): DashboardSettings {
           ? parsed.deviceId.trim()
           : DEFAULT_SETTINGS.deviceId,
       refreshIntervalMs:
-        typeof parsed.refreshIntervalMs === "number" && parsed.refreshIntervalMs >= 5000
+        typeof parsed.refreshIntervalMs === "number" && parsed.refreshIntervalMs >= 3000
           ? parsed.refreshIntervalMs
           : DEFAULT_SETTINGS.refreshIntervalMs,
       compact: Boolean(parsed.compact),
