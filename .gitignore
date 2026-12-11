@@ -6,3 +6,4 @@ out
 
 .vercel
 *.tsbuildinfo
+METEORA_ESP32_FIRMWARE/config.h

@@ -99,3 +99,9 @@ create policy "Authenticated users can read METEORA telemetry"
 -- Device writes use the server-only SUPABASE_SERVICE_ROLE_KEY via /api/device/telemetry
 -- protected by DEVICE_API_TOKEN (x-device-token header).
 -- Never expose SUPABASE_SERVICE_ROLE_KEY or DEVICE_API_TOKEN to browser code.
+
+-- Explicit PostgreSQL role grants (prevents "permission denied for table meteora_telemetry")
+grant usage on schema public to authenticated, service_role;
+grant all privileges on table public.meteora_telemetry to service_role;
+grant usage, select on sequence public.meteora_telemetry_id_seq to service_role;
+grant select on table public.meteora_telemetry to authenticated;

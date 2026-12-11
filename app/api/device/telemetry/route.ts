@@ -4,14 +4,61 @@ import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_DEVICE_ID = "METEORA-001";
+const DEFAULT_DEVICE_ID = "meteora-esp32-01";
 const DEVICE_ID_REGEX = /^[A-Za-z0-9_-]{2,48}$/;
 
 function getSupabaseConfig() {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   return { base, serviceKey, anonKey };
+}
+
+/**
+ * Build PostgREST auth headers compatible with both legacy JWT service_role keys
+ * (`eyJ...`) and modern Supabase opaque secret keys (`sb_secret_...`).
+ */
+function buildServiceHeaders(serviceKey: string, extra?: Record<string, string>) {
+  const headers: Record<string, string> = {
+    apikey: serviceKey,
+    ...extra,
+  };
+  if (!serviceKey.startsWith("sb_secret_")) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
+  return headers;
+}
+
+/**
+ * Safely inspect a JWT's `role` claim (without logging or exposing the token)
+ * to provide a clear diagnostic if an anon key was accidentally placed in
+ * SUPABASE_SERVICE_ROLE_KEY.
+ */
+function detectMisconfiguredAnonKey(serviceKey: string): boolean {
+  if (serviceKey.startsWith("sb_publishable_")) return true;
+  const parts = serviceKey.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8")
+    ) as { role?: string };
+    return payload.role === "anon";
+  } catch {
+    return false;
+  }
+}
+
+function formatSupabasePermissionError(
+  rawMessage: string | undefined,
+  serviceKey: string
+): string {
+  if (detectMisconfiguredAnonKey(serviceKey)) {
+    return "Konfigurasi salah: SUPABASE_SERVICE_ROLE_KEY di server berisi anon/publishable key, bukan service_role/secret key. Perbaiki di Vercel Environment Variables.";
+  }
+  if (rawMessage && rawMessage.toLowerCase().includes("permission denied")) {
+    return `${rawMessage}. Jalankan GRANT di supabase/schema.sql pada Supabase SQL Editor dan pastikan SUPABASE_SERVICE_ROLE_KEY di Vercel adalah service_role key.`;
+  }
+  return rawMessage || "Gagal mengakses tabel meteora_telemetry di Supabase.";
 }
 
 function parseFiniteInRange(
@@ -127,9 +174,10 @@ export async function GET(req: NextRequest) {
   const toIso = parseIsoOrNull(sp.get("to"));
 
   const tableUrl = `${base}/rest/v1/meteora_telemetry`;
-  const headers = {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
+  const serviceHeaders = buildServiceHeaders(serviceKey);
+  const userHeaders = {
+    apikey: anonKey,
+    Authorization: `Bearer ${accessToken}`,
   };
 
   // Build historical data query
@@ -148,24 +196,40 @@ export async function GET(req: NextRequest) {
   const latestHeartbeatQuery = `${tableUrl}?select=*&device_id=eq.${encodeURIComponent(deviceId)}&event_type=eq.heartbeat&order=created_at.desc&limit=1`;
   const latestEventQuery = `${tableUrl}?select=*&device_id=eq.${encodeURIComponent(deviceId)}&order=created_at.desc&limit=1`;
 
-  try {
-    const [historyRes, latestDataRes, latestHbRes, latestEventRes] =
-      await Promise.all([
-        fetch(historyQuery, { headers, cache: "no-store" }),
-        fetch(latestDataQuery, { headers, cache: "no-store" }),
-        fetch(latestHeartbeatQuery, { headers, cache: "no-store" }),
-        fetch(latestEventQuery, { headers, cache: "no-store" }),
-      ]);
+  async function runQueries(headers: Record<string, string>) {
+    return Promise.all([
+      fetch(historyQuery, { headers, cache: "no-store" }),
+      fetch(latestDataQuery, { headers, cache: "no-store" }),
+      fetch(latestHeartbeatQuery, { headers, cache: "no-store" }),
+      fetch(latestEventQuery, { headers, cache: "no-store" }),
+    ]);
+  }
 
-    const historyJson = await historyRes.json();
+  try {
+    let [historyRes, latestDataRes, latestHbRes, latestEventRes] =
+      await runQueries(serviceHeaders);
+    let historyJson = await historyRes.json();
+
+    // If serviceKey query failed (e.g. misconfigured anon key or missing service_role grant),
+    // try authenticated user's own JWT respecting RLS SELECT policy on meteora_telemetry.
     if (!historyRes.ok) {
-      return NextResponse.json(
-        {
-          configured: true,
-          error: historyJson?.message || "Gagal membaca data telemetry dari Supabase.",
-        },
-        { status: 502 }
-      );
+      const [uHist, uData, uHb, uEvt] = await runQueries(userHeaders);
+      const uHistJson = await uHist.json();
+      if (uHist.ok) {
+        historyRes = uHist;
+        latestDataRes = uData;
+        latestHbRes = uHb;
+        latestEventRes = uEvt;
+        historyJson = uHistJson;
+      } else {
+        return NextResponse.json(
+          {
+            configured: true,
+            error: formatSupabasePermissionError(historyJson?.message, serviceKey),
+          },
+          { status: 502 }
+        );
+      }
     }
 
     const latestDataJson = latestDataRes.ok ? await latestDataRes.json() : [];
@@ -199,8 +263,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const expectedToken = process.env.DEVICE_API_TOKEN;
-  const providedToken = req.headers.get("x-device-token");
+  const expectedToken = process.env.DEVICE_API_TOKEN?.trim();
+  const providedToken = req.headers.get("x-device-token")?.trim();
 
   if (!expectedToken || !providedToken || providedToken !== expectedToken) {
     return NextResponse.json(
@@ -286,12 +350,10 @@ export async function POST(req: NextRequest) {
   if ("battery_voltage" in body) extendedFields.battery_voltage = parseFiniteInRange(body.battery_voltage, 0, 30);
 
   const tableUrl = `${base}/rest/v1/meteora_telemetry`;
-  const headers = {
-    apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
+  const headers = buildServiceHeaders(serviceKey, {
     "Content-Type": "application/json",
     Prefer: "return=representation",
-  };
+  });
 
   const fullPayload = { ...corePayload, ...extendedFields };
 
@@ -334,8 +396,15 @@ export async function POST(req: NextRequest) {
 
     if (!response.ok) {
       return NextResponse.json(
-        { error: result?.message || "Gagal menyimpan telemetry ke Supabase." },
-        { status: response.status >= 400 && response.status < 600 ? response.status : 502 }
+        {
+          error: formatSupabasePermissionError(result?.message, serviceKey),
+        },
+        {
+          status:
+            response.status >= 400 && response.status < 600
+              ? response.status
+              : 502,
+        }
       );
     }
 

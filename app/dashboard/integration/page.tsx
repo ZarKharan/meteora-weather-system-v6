@@ -25,7 +25,7 @@ export default function IntegrationPage() {
 
   const [copied, setCopied] = useState("");
   const [token, setToken] = useState("YOUR_DEVICE_API_TOKEN");
-  const [deviceId, setDeviceId] = useState(settings.deviceId || "METEORA-001");
+  const [deviceId, setDeviceId] = useState(settings.deviceId || "meteora-esp32-01");
 
   const sampleDataPayload = {
     device_id: deviceId,

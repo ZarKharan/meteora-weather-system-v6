@@ -1,6 +1,6 @@
 import type { DashboardSettings } from "./types";
 
-export const DEFAULT_DEVICE_ID = "METEORA-001";
+export const DEFAULT_DEVICE_ID = "meteora-esp32-01";
 
 /**
  * Centralized device connectivity thresholds (seconds).
@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   uvCalibrated: false,
 };
 
-export const SETTINGS_STORAGE_KEY = "meteora-settings-v2";
+export const SETTINGS_STORAGE_KEY = "meteora-settings-v3";
 
 /**
  * Standard meteorological wind direction convention:
