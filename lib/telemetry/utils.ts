@@ -281,20 +281,49 @@ export function formatTimestamp(iso: string | null | undefined, withDate = true)
   if (!iso) return "—";
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "—";
-  return withDate
-    ? d.toLocaleString("id-ID", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      })
-    : d.toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
+  const timeStr = d
+    .toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    })
+    .replace(/\./g, ":");
+  if (!withDate) return timeStr;
+  const dateStr = d.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
+export interface LastSensorRecord<T> {
+  value: T;
+  createdAt: string;
+}
+
+/**
+ * Find the most recent valid reading for a given sensor across latestData and historical rows.
+ */
+export function findLastValidReading<T>(
+  latestData: TelemetryRow | null,
+  rows: ReadonlyArray<TelemetryRow>,
+  extractor: (row: TelemetryRow) => T | null
+): LastSensorRecord<T> | null {
+  if (latestData) {
+    const val = extractor(latestData);
+    if (val !== null) {
+      return { value: val, createdAt: latestData.created_at };
+    }
+  }
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const val = extractor(rows[i]);
+    if (val !== null) {
+      return { value: val, createdAt: rows[i].created_at };
+    }
+  }
+  return null;
 }
 
 export function formatChartTime(iso: string, range: string): string {

@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
-  Activity,
   Bot,
+  Clock,
   Compass,
   Download,
   Droplets,
@@ -30,6 +30,7 @@ import {
   circularMeanDegrees,
   classifyWeatherRuleBased,
   degreesToCompass16,
+  findLastValidReading,
   formatTimestamp,
   getUvCategory,
   isFiniteNumber,
@@ -78,9 +79,110 @@ export default function DashboardPage() {
     redirectOnUnauth: true,
   });
 
+  const isOnline = deviceStatus.online;
+
+  // Most recent real readings per sensor (with exact timestamp) for honest offline history
+  const lastTemp = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) =>
+        isFiniteNumber(r.temperature) ? r.temperature : null
+      ),
+    [latestData, rows]
+  );
+
+  const lastHumidity = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) =>
+        isFiniteNumber(r.humidity) ? r.humidity : null
+      ),
+    [latestData, rows]
+  );
+
+  const lastWind = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) => {
+        if (isFiniteNumber(r.wind_speed)) {
+          return {
+            calibrated: true,
+            speed: r.wind_speed,
+            freq: isFiniteNumber(r.anemometer_frequency)
+              ? r.anemometer_frequency
+              : null,
+            pulses: isFiniteNumber(r.anemometer_pulses)
+              ? r.anemometer_pulses
+              : null,
+          };
+        }
+        if (
+          isFiniteNumber(r.anemometer_frequency) ||
+          isFiniteNumber(r.anemometer_pulses)
+        ) {
+          return {
+            calibrated: false,
+            speed: null,
+            freq: isFiniteNumber(r.anemometer_frequency)
+              ? r.anemometer_frequency
+              : null,
+            pulses: isFiniteNumber(r.anemometer_pulses)
+              ? r.anemometer_pulses
+              : null,
+          };
+        }
+        return null;
+      }),
+    [latestData, rows]
+  );
+
+  const lastWindDir = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) =>
+        isFiniteNumber(r.wind_direction) ? r.wind_direction : null
+      ),
+    [latestData, rows]
+  );
+
+  const lastWindVaneRaw = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) =>
+        isFiniteNumber(r.wind_vane_raw) ? r.wind_vane_raw : null
+      ),
+    [latestData, rows]
+  );
+
+  const lastUv = useMemo(
+    () =>
+      findLastValidReading(latestData, rows, (r) => {
+        const cal =
+          r.uv_calibrated === true ||
+          (r.uv_calibrated !== false && settings.uvCalibrated);
+        const cat = getUvCategory(r.uv_index, cal);
+        if (cat) {
+          return {
+            category: cat,
+            raw: isFiniteNumber(r.uv_raw) ? r.uv_raw : null,
+            voltage: isFiniteNumber(r.uv_voltage) ? r.uv_voltage : null,
+          };
+        }
+        if (isFiniteNumber(r.uv_voltage) || isFiniteNumber(r.uv_raw)) {
+          return {
+            category: null,
+            raw: isFiniteNumber(r.uv_raw) ? r.uv_raw : null,
+            voltage: isFiniteNumber(r.uv_voltage) ? r.uv_voltage : null,
+          };
+        }
+        return null;
+      }),
+    [latestData, rows, settings.uvCalibrated]
+  );
+
   const windInfo = useMemo(
     () => degreesToCompass16(latestData?.wind_direction),
     [latestData]
+  );
+
+  const lastWindDirInfo = useMemo(
+    () => degreesToCompass16(lastWindDir?.value),
+    [lastWindDir]
   );
 
   const windCircularMean = useMemo(
@@ -109,25 +211,69 @@ export default function DashboardPage() {
     [latestData]
   );
 
+  const lastWindSummaryText = useMemo(() => {
+    if (!lastWind) return null;
+    if (lastWind.value.calibrated && lastWind.value.speed !== null) {
+      return `${lastWind.value.speed.toFixed(2)} m/s`;
+    }
+    if (lastWind.value.freq !== null) {
+      return lastWind.value.pulses !== null
+        ? `${lastWind.value.freq.toFixed(2)} Hz (${lastWind.value.pulses} pulsa)`
+        : `${lastWind.value.freq.toFixed(2)} Hz`;
+    }
+    if (lastWind.value.pulses !== null) {
+      return `${lastWind.value.pulses} pulsa`;
+    }
+    return null;
+  }, [lastWind]);
+
+  const lastUvSummaryText = useMemo(() => {
+    if (!lastUv) return null;
+    if (lastUv.value.category) {
+      return `UVI ${lastUv.value.category.index.toFixed(1)} (${lastUv.value.category.category})`;
+    }
+    if (lastUv.value.voltage !== null) {
+      return lastUv.value.raw !== null
+        ? `${lastUv.value.voltage.toFixed(3)} V (raw ${lastUv.value.raw})`
+        : `${lastUv.value.voltage.toFixed(3)} V`;
+    }
+    if (lastUv.value.raw !== null) {
+      return `Raw ADC ${lastUv.value.raw}`;
+    }
+    return null;
+  }, [lastUv]);
+
   const aiTelemetryContext = useMemo(() => {
     if (!deviceStatus.hasAnyTelemetry) {
       return `Perangkat: ${deviceStatus.deviceId}. Status: Belum ada data telemetry di Supabase.`;
     }
     const parts = [
       `Perangkat: ${deviceStatus.deviceId}`,
-      `Status koneksi: ${deviceStatus.online ? "Online" : "Offline"}`,
+      `Status koneksi: ${isOnline ? "Online" : "Offline (tampilan live direset ke 0)"}`,
       `Wi-Fi: ${deviceStatus.wifiConnected ? "Terhubung" : "Tidak terhubung"}`,
       `Waktu data terakhir: ${latestData?.created_at ? formatTimestamp(latestData.created_at) : "Belum ada"}`,
-      `Suhu (SHT31): ${isFiniteNumber(latestData?.temperature) ? `${latestData.temperature.toFixed(1)} °C` : "Tidak tersedia"}`,
-      `Kelembapan (SHT31): ${isFiniteNumber(latestData?.humidity) ? `${latestData.humidity.toFixed(1)} %RH` : "Tidak tersedia"}`,
-      `Kecepatan Angin (Anemometer): ${isFiniteNumber(latestData?.wind_speed) ? `${latestData.wind_speed.toFixed(2)} m/s` : "Tidak tersedia"}`,
-      `Arah Angin (Wind Vane): ${windInfo ? `${windInfo.normalizedDegrees.toFixed(0)}° (${windInfo.code} - ${windInfo.labelId})` : "Tidak tersedia"}`,
-      `UV Index (GUVA-S12SD): ${uvCategory ? `${uvCategory.index.toFixed(1)} (${uvCategory.category})` : EMPTY_MESSAGES.uvUncalibrated}`,
-      `GPS: ${gpsPosition ? `${gpsPosition.latitude.toFixed(6)}, ${gpsPosition.longitude.toFixed(6)} (Fix aktif)` : EMPTY_MESSAGES.gpsWaiting}`,
-      `Klasifikasi rule-based: ${classification ? classification.label : "Tidak tersedia (input belum lengkap)"}`,
+      `Suhu terakhir (SHT31): ${lastTemp ? `${lastTemp.value.toFixed(1)} °C (${formatTimestamp(lastTemp.createdAt)})` : "Tidak tersedia"}`,
+      `Kelembapan terakhir (SHT31): ${lastHumidity ? `${lastHumidity.value.toFixed(1)} %RH (${formatTimestamp(lastHumidity.createdAt)})` : "Tidak tersedia"}`,
+      `Angin terakhir (Anemometer): ${lastWindSummaryText && lastWind ? `${lastWindSummaryText} (${formatTimestamp(lastWind.createdAt)})` : "Tidak tersedia"}`,
+      `Arah angin terakhir (Wind Vane): ${lastWindDirInfo && lastWindDir ? `${lastWindDirInfo.normalizedDegrees.toFixed(0)}° ${lastWindDirInfo.code} (${formatTimestamp(lastWindDir.createdAt)})` : "Tidak tersedia"}`,
+      `UV terakhir (GUVA-S12SD): ${lastUvSummaryText && lastUv ? `${lastUvSummaryText} (${formatTimestamp(lastUv.createdAt)})` : EMPTY_MESSAGES.uvUncalibrated}`,
+      `GPS terakhir: ${gpsPosition ? `${gpsPosition.latitude.toFixed(6)}, ${gpsPosition.longitude.toFixed(6)} (${formatTimestamp(gpsPosition.updatedAt)})` : EMPTY_MESSAGES.gpsWaiting}`,
     ];
     return parts.join("\n");
-  }, [deviceStatus, latestData, windInfo, uvCategory, gpsPosition, classification]);
+  }, [
+    deviceStatus,
+    isOnline,
+    latestData,
+    lastTemp,
+    lastHumidity,
+    lastWind,
+    lastWindSummaryText,
+    lastWindDir,
+    lastWindDirInfo,
+    lastUv,
+    lastUvSummaryText,
+    gpsPosition,
+  ]);
 
   function handleExportCsv() {
     if (rows.length === 0) return;
@@ -183,7 +329,12 @@ export default function DashboardPage() {
       {/* 2. Primary Sensor Parameter Cards */}
       <section className="m-section" id="sensor">
         <div className="m-section-head">
-          <h2>Parameter Sensor Aktual</h2>
+          <h2>
+            Parameter Sensor Aktual{" "}
+            {!isOnline && (
+              <span className="m-offline-tag">OFFLINE · RESET KE 0</span>
+            )}
+          </h2>
           <span>
             {latestData?.created_at
               ? `Pengukuran terakhir: ${formatTimestamp(latestData.created_at)}`
@@ -193,7 +344,9 @@ export default function DashboardPage() {
 
         <div className="m-metrics-grid">
           {/* Temperature — SHT31 */}
-          <article className="m-metric-card accent-temp">
+          <article
+            className={`m-metric-card accent-temp ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Suhu Udara</span>
               <span className="m-metric-icon icon-temp">
@@ -201,7 +354,13 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val">
-              {isFiniteNumber(latestData?.temperature) ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0.0</strong>
+                  <small>°C</small>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : isFiniteNumber(latestData?.temperature) ? (
                 <>
                   <strong>{latestData.temperature.toFixed(1)}</strong>
                   <small>°C</small>
@@ -213,15 +372,27 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>Sensor: SHT31 (I²C)</span>
               <span>
-                {isFiniteNumber(latestData?.temperature)
-                  ? formatTimestamp(latestData?.created_at, false)
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : isFiniteNumber(latestData?.temperature)
+                  ? formatTimestamp(latestData?.created_at)
                   : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {lastTemp
+                  ? `Riwayat terakhir: ${lastTemp.value.toFixed(1)} °C · ${formatTimestamp(lastTemp.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data suhu"}
               </span>
             </div>
           </article>
 
           {/* Relative Humidity — SHT31 */}
-          <article className="m-metric-card accent-hum">
+          <article
+            className={`m-metric-card accent-hum ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Kelembapan Relatif</span>
               <span className="m-metric-icon icon-hum">
@@ -229,7 +400,13 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val">
-              {isFiniteNumber(latestData?.humidity) ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0.0</strong>
+                  <small>%RH</small>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : isFiniteNumber(latestData?.humidity) ? (
                 <>
                   <strong>{latestData.humidity.toFixed(1)}</strong>
                   <small>%RH</small>
@@ -241,15 +418,27 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>Sensor: SHT31 (I²C)</span>
               <span>
-                {isFiniteNumber(latestData?.humidity)
-                  ? formatTimestamp(latestData?.created_at, false)
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : isFiniteNumber(latestData?.humidity)
+                  ? formatTimestamp(latestData?.created_at)
                   : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {lastHumidity
+                  ? `Riwayat terakhir: ${lastHumidity.value.toFixed(1)} %RH · ${formatTimestamp(lastHumidity.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data kelembapan"}
               </span>
             </div>
           </article>
 
           {/* Wind Speed — Cup Anemometer */}
-          <article className="m-metric-card accent-wind">
+          <article
+            className={`m-metric-card accent-wind ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Kecepatan Angin</span>
               <span className="m-metric-icon icon-wind">
@@ -257,7 +446,15 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val">
-              {isFiniteNumber(latestData?.wind_speed) ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0.00</strong>
+                  <small>
+                    {lastWind?.value.calibrated ? "m/s" : "Hz"}
+                  </small>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : isFiniteNumber(latestData?.wind_speed) ? (
                 <>
                   <strong>{latestData.wind_speed.toFixed(2)}</strong>
                   <small>m/s</small>
@@ -274,7 +471,9 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>Cup Anemometer</span>
               <span>
-                {isFiniteNumber(latestData?.wind_speed)
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : isFiniteNumber(latestData?.wind_speed)
                   ? isFiniteNumber(latestData?.anemometer_frequency)
                     ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
                     : "Faktor kalibrasi firmware"
@@ -283,10 +482,20 @@ export default function DashboardPage() {
                   : EMPTY_MESSAGES.sensorUnavailable}
               </span>
             </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {lastWind && lastWindSummaryText
+                  ? `Riwayat terakhir: ${lastWindSummaryText} · ${formatTimestamp(lastWind.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data angin"}
+              </span>
+            </div>
           </article>
 
           {/* Wind Direction — Wind Vane */}
-          <article className="m-metric-card accent-wind">
+          <article
+            className={`m-metric-card accent-wind ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Arah Angin</span>
               <span className="m-metric-icon icon-wind">
@@ -294,7 +503,12 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val">
-              {windInfo ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0°</strong>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : windInfo ? (
                 <>
                   <strong>{windInfo.code}</strong>
                   <small>{windInfo.normalizedDegrees.toFixed(0)}°</small>
@@ -306,13 +520,29 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>Wind Vane (16 arah)</span>
               <span>
-                {windInfo ? windInfo.labelId : EMPTY_MESSAGES.sensorUnavailable}
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : windInfo
+                  ? windInfo.labelId
+                  : EMPTY_MESSAGES.sensorUnavailable}
+              </span>
+            </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {lastWindDir && lastWindDirInfo
+                  ? `Riwayat terakhir: ${lastWindDirInfo.normalizedDegrees.toFixed(0)}° ${lastWindDirInfo.code} (${lastWindDirInfo.labelId}) · ${formatTimestamp(lastWindDir.createdAt)}`
+                  : lastWindVaneRaw
+                  ? `Riwayat terakhir: Raw ADC ${lastWindVaneRaw.value} (belum dikalibrasi) · ${formatTimestamp(lastWindVaneRaw.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data arah angin"}
               </span>
             </div>
           </article>
 
           {/* UV Radiation — GUVA-S12SD */}
-          <article className="m-metric-card accent-uv">
+          <article
+            className={`m-metric-card accent-uv ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Radiasi Ultraviolet</span>
               <span className="m-metric-icon icon-uv">
@@ -320,7 +550,13 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val">
-              {uvCategory ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0.0</strong>
+                  <small>{uvEffectiveCalibrated ? "UVI" : "V"}</small>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : uvCategory ? (
                 <>
                   <strong>{uvCategory.index.toFixed(1)}</strong>
                   <small>{uvCategory.category}</small>
@@ -332,17 +568,29 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>GUVA-S12SD</span>
               <span>
-                {uvCategory
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : uvCategory
                   ? uvCategory.labelId
                   : isFiniteNumber(latestData?.uv_voltage)
                   ? `${latestData.uv_voltage.toFixed(3)} V (belum terkalibrasi)`
                   : EMPTY_MESSAGES.uvUncalibrated}
               </span>
             </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {lastUv && lastUvSummaryText
+                  ? `Riwayat terakhir: ${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data UV"}
+              </span>
+            </div>
           </article>
 
           {/* GPS Position — u-blox NEO-M8N / M10 */}
-          <article className="m-metric-card accent-gps">
+          <article
+            className={`m-metric-card accent-gps ${!isOnline ? "is-offline" : ""}`}
+          >
             <div className="m-metric-top">
               <span className="m-metric-label">Posisi GPS</span>
               <span className="m-metric-icon icon-gps">
@@ -350,7 +598,12 @@ export default function DashboardPage() {
               </span>
             </div>
             <div className="m-metric-val m-metric-val-sm">
-              {gpsPosition ? (
+              {!isOnline ? (
+                <>
+                  <strong className="m-na">0.00000, 0.00000</strong>
+                  <span className="m-offline-tag">OFFLINE</span>
+                </>
+              ) : gpsPosition ? (
                 <strong>
                   {gpsPosition.latitude.toFixed(5)},{" "}
                   {gpsPosition.longitude.toFixed(5)}
@@ -362,11 +615,21 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>u-blox NEO-M8N / M10</span>
               <span>
-                {gpsPosition
+                {!isOnline
+                  ? "Alat sedang mati"
+                  : gpsPosition
                   ? gpsPosition.satellites !== null
                     ? `Fix aktif · ${gpsPosition.satellites} satelit`
                     : "GPS Fix aktif"
                   : EMPTY_MESSAGES.gpsWaiting}
+              </span>
+            </div>
+            <div className="m-last-history">
+              <Clock size={12} />
+              <span>
+                {gpsPosition
+                  ? `Riwayat terakhir: ${gpsPosition.latitude.toFixed(5)}, ${gpsPosition.longitude.toFixed(5)} · ${formatTimestamp(gpsPosition.updatedAt)}`
+                  : "Riwayat terakhir: Belum ada fix GPS"}
               </span>
             </div>
           </article>
@@ -385,10 +648,15 @@ export default function DashboardPage() {
           </div>
 
           <WindCompass
+            online={isOnline}
             degrees={latestData?.wind_direction}
             windSpeed={latestData?.wind_speed}
             windVaneRaw={latestData?.wind_vane_raw}
             updatedAt={latestData?.created_at}
+            lastDegrees={lastWindDir?.value}
+            lastDegreesAt={lastWindDir?.createdAt}
+            lastWindSpeedText={lastWindSummaryText}
+            lastWindSpeedAt={lastWind?.createdAt}
             circularMeanDeg={windCircularMean}
           />
 
@@ -396,7 +664,9 @@ export default function DashboardPage() {
             <div>
               <span>Pulsa Anemometer</span>
               <strong>
-                {isFiniteNumber(latestData?.anemometer_pulses)
+                {!isOnline
+                  ? "0 pulsa (Offline)"
+                  : isFiniteNumber(latestData?.anemometer_pulses)
                   ? `${latestData.anemometer_pulses} pulsa`
                   : "—"}
               </strong>
@@ -404,7 +674,9 @@ export default function DashboardPage() {
             <div>
               <span>Frekuensi Pulsa</span>
               <strong>
-                {isFiniteNumber(latestData?.anemometer_frequency)
+                {!isOnline
+                  ? "0.00 Hz (Offline)"
+                  : isFiniteNumber(latestData?.anemometer_frequency)
                   ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
                   : "—"}
               </strong>
@@ -425,7 +697,16 @@ export default function DashboardPage() {
             <Sun size={18} />
           </div>
 
-          {uvCategory ? (
+          {!isOnline ? (
+            <div className="m-alert m-alert-warn">
+              <strong>0.0 (Perangkat Offline)</strong>
+              <p>
+                {lastUv && lastUvSummaryText
+                  ? `Riwayat terakhir: ${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
+                  : "Riwayat terakhir: Belum ada data radiasi UV."}
+              </p>
+            </div>
+          ) : uvCategory ? (
             <div className="m-uv-hero">
               <div className="m-uv-score">
                 <span>UV INDEX TERKALIBRASI</span>
@@ -456,13 +737,19 @@ export default function DashboardPage() {
             <div>
               <dt>Nilai ADC Mentah (uv_raw)</dt>
               <dd>
-                {isFiniteNumber(latestData?.uv_raw) ? latestData.uv_raw : "—"}
+                {!isOnline
+                  ? "0 (Offline)"
+                  : isFiniteNumber(latestData?.uv_raw)
+                  ? latestData.uv_raw
+                  : "—"}
               </dd>
             </div>
             <div>
               <dt>Tegangan Analog (uv_voltage)</dt>
               <dd>
-                {isFiniteNumber(latestData?.uv_voltage)
+                {!isOnline
+                  ? "0.000 V (Offline)"
+                  : isFiniteNumber(latestData?.uv_voltage)
                   ? `${latestData.uv_voltage.toFixed(3)} V`
                   : "—"}
               </dd>
@@ -476,8 +763,12 @@ export default function DashboardPage() {
               </dd>
             </div>
             <div>
-              <dt>Waktu Pembacaan</dt>
-              <dd>{formatTimestamp(latestData?.created_at)}</dd>
+              <dt>Riwayat Terakhir UV</dt>
+              <dd>
+                {lastUv && lastUvSummaryText
+                  ? `${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
+                  : "Belum ada data"}
+              </dd>
             </div>
           </dl>
 
@@ -510,7 +801,7 @@ export default function DashboardPage() {
           deviceId={deviceStatus.deviceId}
           gpsPosition={gpsPosition}
           latestData={latestData}
-          online={deviceStatus.online}
+          online={isOnline}
         />
       </section>
 
@@ -541,7 +832,16 @@ export default function DashboardPage() {
             <Gauge size={18} />
           </div>
 
-          {classification ? (
+          {!isOnline ? (
+            <div className="m-empty-box">
+              <strong>Perangkat Offline — Klasifikasi Live Nonaktif</strong>
+              <p>
+                {classification && latestData?.created_at
+                  ? `Riwayat klasifikasi terakhir: ${classification.label} · ${formatTimestamp(latestData.created_at)}`
+                  : "Riwayat klasifikasi terakhir: Belum tersedia."}
+              </p>
+            </div>
+          ) : classification ? (
             <div className="m-class-box">
               <span className="m-class-method">{classification.method}</span>
               <strong>{classification.label}</strong>
@@ -607,7 +907,7 @@ export default function DashboardPage() {
                   <th>Waktu</th>
                   <th>Suhu (°C)</th>
                   <th>RH (%)</th>
-                  <th>Angin (m/s)</th>
+                  <th>Angin</th>
                   <th>Arah Angin</th>
                   <th>UV Index</th>
                   <th>GPS</th>

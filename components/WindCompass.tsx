@@ -12,10 +12,15 @@ import {
 } from "@/lib/telemetry/utils";
 
 interface WindCompassProps {
+  online: boolean;
   degrees: number | null | undefined;
   windSpeed?: number | null;
   windVaneRaw?: number | null;
   updatedAt?: string | null;
+  lastDegrees?: number | null;
+  lastDegreesAt?: string | null;
+  lastWindSpeedText?: string | null;
+  lastWindSpeedAt?: string | null;
   circularMeanDeg?: number | null;
 }
 
@@ -31,13 +36,19 @@ const MAJOR_LABELS = [
 ];
 
 export default function WindCompass({
+  online,
   degrees,
   windSpeed,
   windVaneRaw,
   updatedAt,
+  lastDegrees,
+  lastDegreesAt,
+  lastWindSpeedText,
+  lastWindSpeedAt,
   circularMeanDeg,
 }: WindCompassProps) {
-  const info = degreesToCompass16(degrees);
+  const info = online ? degreesToCompass16(degrees) : null;
+  const lastInfo = degreesToCompass16(lastDegrees ?? degrees);
   const meanInfo = degreesToCompass16(circularMeanDeg);
 
   return (
@@ -48,12 +59,13 @@ export default function WindCompass({
           className="m-compass-svg"
           role="img"
           aria-label={
-            info
+            !online
+              ? "Kompas arah angin — perangkat offline (0 derajat)"
+              : info
               ? `Kompas arah angin ${info.normalizedDegrees.toFixed(0)} derajat (${info.code} - ${info.labelId})`
               : "Kompas arah angin — data sensor tidak tersedia"
           }
         >
-          {/* Outer bezel */}
           <circle
             cx="110"
             cy="110"
@@ -72,7 +84,6 @@ export default function WindCompass({
             strokeDasharray="3 3"
           />
 
-          {/* 16 compass ticks */}
           {Array.from({ length: 16 }, (_, idx) => {
             const angle = idx * 22.5;
             const isMajor = idx % 2 === 0;
@@ -86,13 +97,14 @@ export default function WindCompass({
                 y1={110 + rInner * Math.sin(rad)}
                 x2={110 + rOuter * Math.cos(rad)}
                 y2={110 + rOuter * Math.sin(rad)}
-                stroke={isMajor ? "var(--m-text-muted)" : "var(--m-border-strong)"}
+                stroke={
+                  isMajor ? "var(--m-text-muted)" : "var(--m-border-strong)"
+                }
                 strokeWidth={isMajor ? 1.5 : 1}
               />
             );
           })}
 
-          {/* 8 cardinal/intercardinal labels */}
           {MAJOR_LABELS.map((item) => {
             const rad = ((item.angle - 90) * Math.PI) / 180;
             const rText = 64;
@@ -120,17 +132,14 @@ export default function WindCompass({
             );
           })}
 
-          {/* Rotating needle only when real sensor reading exists */}
-          {info ? (
+          {online && info ? (
             <g transform={`rotate(${info.normalizedDegrees} 110 110)`}>
-              {/* North/pointing half (direction FROM which wind blows) */}
               <polygon
                 points="110,32 103,110 117,110"
                 fill="#146c43"
                 stroke="#0f5132"
                 strokeWidth="0.75"
               />
-              {/* Tail half */}
               <polygon
                 points="110,162 105,110 115,110"
                 fill="var(--m-border-strong)"
@@ -161,7 +170,7 @@ export default function WindCompass({
                 fontSize="10"
                 fill="var(--m-text-muted)"
               >
-                No signal
+                {online ? "No signal" : "Offline (0°)"}
               </text>
             </g>
           )}
@@ -174,18 +183,28 @@ export default function WindCompass({
           <span>Wind Vane · 16-Point Compass</span>
         </div>
 
-        {info ? (
+        {!online ? (
+          <div className="m-empty-inline">
+            <div className="m-compass-readout">
+              <strong className="m-na">0°</strong>
+              <span className="m-offline-tag">OFFLINE</span>
+            </div>
+            <p>
+              {lastInfo
+                ? `Riwayat terakhir: ${lastInfo.normalizedDegrees.toFixed(0)}° ${lastInfo.code} (${lastInfo.labelId}) · ${formatTimestamp(lastDegreesAt ?? updatedAt)}`
+                : `Riwayat terakhir: Belum ada data arah angin`}
+            </p>
+          </div>
+        ) : info ? (
           <>
             <div className="m-compass-readout">
-              <strong>
-                {info.normalizedDegrees.toFixed(0)}°
-              </strong>
+              <strong>{info.normalizedDegrees.toFixed(0)}°</strong>
               <span className="m-compass-code">{info.code}</span>
               <span className="m-compass-name">{info.labelId}</span>
             </div>
             <p className="m-compass-sub">
-              {info.normalizedDegrees.toFixed(1)}° → {info.code} ({info.labelId} /{" "}
-              {info.labelEn})
+              {info.normalizedDegrees.toFixed(1)}° → {info.code} ({info.labelId}{" "}
+              / {info.labelEn})
             </p>
           </>
         ) : (
@@ -199,7 +218,11 @@ export default function WindCompass({
           <div>
             <dt>Kecepatan saat ini</dt>
             <dd>
-              {isFiniteNumber(windSpeed) ? `${windSpeed.toFixed(2)} m/s` : "—"}
+              {!online
+                ? "0.00 m/s (Offline)"
+                : isFiniteNumber(windSpeed)
+                ? `${windSpeed.toFixed(2)} m/s`
+                : "—"}
             </dd>
           </div>
           <div>
@@ -212,11 +235,21 @@ export default function WindCompass({
           </div>
           <div>
             <dt>Wind Vane Raw ADC</dt>
-            <dd>{isFiniteNumber(windVaneRaw) ? `${windVaneRaw}` : "—"}</dd>
+            <dd>
+              {!online
+                ? "0 (Offline)"
+                : isFiniteNumber(windVaneRaw)
+                ? `${windVaneRaw}`
+                : "—"}
+            </dd>
           </div>
           <div>
-            <dt>Waktu pengukuran</dt>
-            <dd>{formatTimestamp(updatedAt, false)}</dd>
+            <dt>Riwayat angin terakhir</dt>
+            <dd>
+              {lastWindSpeedText
+                ? `${lastWindSpeedText} · ${formatTimestamp(lastWindSpeedAt ?? updatedAt)}`
+                : formatTimestamp(updatedAt)}
+            </dd>
           </div>
         </dl>
 

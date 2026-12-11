@@ -1618,3 +1618,50 @@ html[data-theme="dark"] .m-alert-error {
     grid-template-columns: 1fr;
   }
 }
+
+/* Offline reset state & last-recorded history footer on all sensor cards */
+.m-metric-card.is-offline {
+  background: var(--m-surface-2);
+}
+
+.m-offline-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+html[data-theme="dark"] .m-offline-tag {
+  background: #3d161a;
+  color: #fca5a5;
+}
+
+.m-last-history {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-border);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--m-text-muted);
+}
+
+.m-metric-card.is-offline .m-last-history {
+  background: var(--m-surface);
+}
+
+.m-last-history svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--m-primary);
+}

@@ -82,8 +82,9 @@ export default function DeviceStatus({
       {!error && !loading && status.hasAnyTelemetry && !status.online && (
         <div className="m-alert m-alert-warn">
           {EMPTY_MESSAGES.deviceOffline} Tidak ada heartbeat atau telemetry baru
-          dalam {DEVICE_ONLINE_TIMEOUT_SEC} detik terakhir. Data yang tampil
-          adalah rekaman historis terakhir, bukan pembacaan live.
+          dalam {DEVICE_ONLINE_TIMEOUT_SEC} detik terakhir. Nilai pembacaan live
+          dikembalikan ke <strong>0</strong>; riwayat data terakhir lengkap
+          dengan waktu tampil pada masing-masing kartu sensor.
         </div>
       )}
 
@@ -98,6 +99,9 @@ export default function DeviceStatus({
           </strong>
           <small>
             Heartbeat: {formatRelativeAge(status.heartbeatAgeSec)}
+            {status.lastEventAt
+              ? ` (${formatTimestamp(status.lastEventAt)})`
+              : ""}
           </small>
         </article>
 
@@ -129,7 +133,7 @@ export default function DeviceStatus({
           <small>
             Data terakhir:{" "}
             {status.lastDataAt
-              ? formatTimestamp(status.lastDataAt, false)
+              ? formatTimestamp(status.lastDataAt)
               : "Belum ada"}
           </small>
         </article>
@@ -139,36 +143,53 @@ export default function DeviceStatus({
             <span>Status Baterai</span>
             <Battery size={16} />
           </div>
-          <strong className={status.batteryAvailable ? "" : "text-muted"}>
-            {status.batteryAvailable && status.batteryVoltage !== null
+          <strong
+            className={
+              status.online && status.batteryAvailable ? "" : "text-muted"
+            }
+          >
+            {!status.online
+              ? "0.00 V (Offline)"
+              : status.batteryAvailable && status.batteryVoltage !== null
               ? `${status.batteryVoltage.toFixed(2)} V`
               : "Tidak Tersedia"}
           </strong>
           <small>
-            {status.batteryAvailable
-              ? "Tegangan baterai dari telemetry"
+            {status.batteryAvailable && status.batteryVoltage !== null
+              ? !status.online
+                ? `Riwayat terakhir: ${status.batteryVoltage.toFixed(2)} V · ${formatTimestamp(status.lastEventAt)}`
+                : "Tegangan baterai dari telemetry"
               : EMPTY_MESSAGES.batteryUnavailable}
           </small>
         </article>
       </div>
 
       <div className="m-sensor-health-bar">
-        <span className="m-sensor-health-label">Ketersediaan Sensor:</span>
+        <span className="m-sensor-health-label">
+          {status.online ? "Ketersediaan Sensor:" : "Sensor (Perangkat Offline):"}
+        </span>
         <div className="m-sensor-pills">
-          {sensorItems.map((item) => (
-            <span
-              key={item.key}
-              className={`m-sensor-pill ${item.ok ? "ok" : "missing"}`}
-              title={item.label}
-            >
-              {item.ok ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-              {item.key}
-            </span>
-          ))}
+          {sensorItems.map((item) => {
+            const activeNow = status.online && item.ok;
+            return (
+              <span
+                key={item.key}
+                className={`m-sensor-pill ${activeNow ? "ok" : "missing"}`}
+                title={
+                  !status.online
+                    ? `${item.label} — perangkat sedang offline`
+                    : item.label
+                }
+              >
+                {activeNow ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                {item.key}
+              </span>
+            );
+          })}
         </div>
         <span className="m-fetch-meta">
           <Clock size={12} /> Sinkronisasi:{" "}
-          {lastFetchAt ? formatTimestamp(lastFetchAt, false) : "—"}
+          {lastFetchAt ? formatTimestamp(lastFetchAt) : "—"}
         </span>
       </div>
     </section>
