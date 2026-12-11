@@ -119,16 +119,39 @@ TinyGPSPlus gps;
 HardwareSerial gpsSerial(2);
 
 static portMUX_TYPE anemMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool gAnemCountingEnabled = true;
+static volatile bool gAnemInActivePulse = false;
+static volatile uint32_t gAnemActiveStartUs = 0;
+static volatile uint32_t gAnemLastValidUs = 0;
 static volatile uint32_t gAnemPulseCount = 0;
-static volatile uint32_t gAnemLastEdgeUs = 0;
-static const uint32_t ANEM_DEBOUNCE_US = 2000UL; // 2 ms debounce (max 500 Hz)
+static volatile uint32_t gAnemRejectedGlitches = 0;
 
-void IRAM_ATTR onAnemometerPulse() {
+void IRAM_ATTR onAnemometerChange() {
+  if (!gAnemCountingEnabled) return;
+
   const uint32_t nowUs = micros();
+  const bool pinActive =
+    (digitalRead(ANEMOMETER_PULSE_PIN) == (ANEMOMETER_ACTIVE_HIGH ? HIGH : LOW));
+
   portENTER_CRITICAL_ISR(&anemMux);
-  if ((uint32_t)(nowUs - gAnemLastEdgeUs) >= ANEM_DEBOUNCE_US) {
-    gAnemPulseCount++;
-    gAnemLastEdgeUs = nowUs;
+  if (pinActive) {
+    if (!gAnemInActivePulse) {
+      gAnemInActivePulse = true;
+      gAnemActiveStartUs = nowUs;
+    }
+  } else {
+    if (gAnemInActivePulse) {
+      gAnemInActivePulse = false;
+      const uint32_t widthUs = (uint32_t)(nowUs - gAnemActiveStartUs);
+      const uint32_t periodUs = (uint32_t)(nowUs - gAnemLastValidUs);
+      if (widthUs >= ANEMOMETER_MIN_PULSE_WIDTH_US &&
+          periodUs >= ANEMOMETER_MIN_PERIOD_US) {
+        gAnemPulseCount++;
+        gAnemLastValidUs = nowUs;
+      } else {
+        gAnemRejectedGlitches++;
+      }
+    }
   }
   portEXIT_CRITICAL_ISR(&anemMux);
 }
@@ -142,6 +165,7 @@ struct SensorSnapshot {
   float humidityPct = NAN;
 
   uint32_t anemPulses = 0;
+  uint32_t anemNoiseRejected = 0;
   float anemFreqHz = 0.0f;
   float windSpeedMs = NAN;      // NAN -> JSON null unless ANEMOMETER_CALIBRATED
 
@@ -174,6 +198,23 @@ static uint32_t gLastTelemetryMs = 0;
 static uint32_t gLastHeartbeatMs = 0;
 static uint32_t gLastWifiAttemptMs = 0;
 static uint32_t gLastShtRetryMs = 0;
+
+static void pauseAnemometerCounting() {
+  portENTER_CRITICAL(&anemMux);
+  gAnemCountingEnabled = false;
+  gAnemInActivePulse = false;
+  portEXIT_CRITICAL(&anemMux);
+}
+
+static void resumeAnemometerCounting() {
+  portENTER_CRITICAL(&anemMux);
+  gAnemPulseCount = 0;
+  gAnemRejectedGlitches = 0;
+  gAnemInActivePulse = false;
+  gAnemCountingEnabled = true;
+  portEXIT_CRITICAL(&anemMux);
+  gLastAnemSampleMs = millis();
+}
 
 // Backoff state for HTTP retries
 static uint32_t gHttpBackoffMs = 0;
@@ -386,15 +427,27 @@ static void sampleAnemometerIfDue() {
   if (elapsed < ANEMOMETER_SAMPLE_MS) return;
 
   uint32_t pulses = 0;
+  uint32_t rejected = 0;
   portENTER_CRITICAL(&anemMux);
   pulses = gAnemPulseCount;
+  rejected = gAnemRejectedGlitches;
   gAnemPulseCount = 0;
+  gAnemRejectedGlitches = 0;
   portEXIT_CRITICAL(&anemMux);
 
   gLastAnemSampleMs = now;
-  gSnap.anemPulses = pulses;
-  gSnap.anemFreqHz = ((float)pulses * 1000.0f) / (float)elapsed;
-  gSnap.windSpeedMs = calibrateAnemometerSpeed(gSnap.anemFreqHz);
+  gSnap.anemNoiseRejected = rejected;
+
+  // Enforce clean 0.00 Hz whenever no qualified pulses occurred in the sampling window
+  if (pulses == 0) {
+    gSnap.anemPulses = 0;
+    gSnap.anemFreqHz = 0.0f;
+    gSnap.windSpeedMs = calibrateAnemometerSpeed(0.0f);
+  } else {
+    gSnap.anemPulses = pulses;
+    gSnap.anemFreqHz = ((float)pulses * 1000.0f) / (float)elapsed;
+    gSnap.windSpeedMs = calibrateAnemometerSpeed(gSnap.anemFreqHz);
+  }
 }
 
 static void readAllSensors() {
@@ -614,9 +667,12 @@ static bool postJsonToApi(const String& payload, const char* label) {
   http.addHeader("Content-Type", "application/json");
   http.addHeader("x-device-token", DEVICE_API_TOKEN);
 
+  // Pause anemometer ISR counting during Wi-Fi HTTPS TX bursts to prevent RF noise spikes
+  pauseAnemometerCounting();
   const int httpCode = http.POST(payload);
   const String responseBody = (httpCode > 0) ? http.getString() : "";
   http.end();
+  resumeAnemometerCounting();
 
   if (httpCode == 200 || httpCode == 201 || httpCode == 204) {
     Serial.printf("[API] %s OK (HTTP %d)\n", label, httpCode);
@@ -714,10 +770,15 @@ void setup() {
   scanI2cBus();
   initSht31();
 
-  // Configure Cup Anemometer pulse interrupt with internal pulldown to prevent floating noise
-  pinMode(ANEMOMETER_PULSE_PIN, INPUT_PULLDOWN);
-  attachInterrupt(digitalPinToInterrupt(ANEMOMETER_PULSE_PIN), onAnemometerPulse, RISING);
+  // Configure Cup Anemometer pulse interrupt with glitch-width filtering (CHANGE edge)
+  pinMode(ANEMOMETER_PULSE_PIN, ANEMOMETER_ACTIVE_HIGH ? INPUT_PULLDOWN : INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(ANEMOMETER_PULSE_PIN), onAnemometerChange, CHANGE);
   gLastAnemSampleMs = millis();
+  Serial.printf("[ANEM] GPIO %d configured (%s, idle=%s, minWidth=%luus)\n",
+                ANEMOMETER_PULSE_PIN,
+                ANEMOMETER_ACTIVE_HIGH ? "ACTIVE_HIGH/INPUT_PULLDOWN" : "ACTIVE_LOW/INPUT_PULLUP",
+                digitalRead(ANEMOMETER_PULSE_PIN) ? "HIGH" : "LOW",
+                (unsigned long)ANEMOMETER_MIN_PULSE_WIDTH_US);
 
   // Configure GPS UART2
   gpsSerial.begin(GPS_BAUD_RATE, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
@@ -760,11 +821,13 @@ void loop() {
     gLastTelemetryMs = now;
     readAllSensors();
     const String dataJson = buildTelemetryJson();
-    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz WV_raw=%u UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu)\n",
+    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz (NoiseRej=%lu,Pin=%s) WV_raw=%u UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu)\n",
                   isfinite(gSnap.temperatureC) ? String(gSnap.temperatureC, 1).c_str() : "null",
                   isfinite(gSnap.humidityPct) ? String(gSnap.humidityPct, 1).c_str() : "null",
                   (unsigned long)gSnap.anemPulses,
                   gSnap.anemFreqHz,
+                  (unsigned long)gSnap.anemNoiseRejected,
+                  digitalRead(ANEMOMETER_PULSE_PIN) ? "H" : "L",
                   (unsigned int)gSnap.windVaneRaw,
                   (unsigned int)gSnap.uvRaw,
                   gSnap.uvVoltageV,

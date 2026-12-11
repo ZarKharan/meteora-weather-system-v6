@@ -44,7 +44,13 @@
   #define WIND_VANE_ADC_PIN    35   // Input-only ADC1_CH7 (legacy breadboard)
 #endif
 
-#define ANEMOMETER_PULSE_PIN   27   // Digital pulse input (RISING edge via Q3 shaper)
+#define ANEMOMETER_PULSE_PIN           27   // Digital pulse input
+// true  = PCB Rev A Q3 shaper / push-pull active-HIGH pulse (uses INPUT_PULLDOWN)
+// false = Direct reed-switch / NPN open-collector to GND    (uses INPUT_PULLUP)
+#define ANEMOMETER_ACTIVE_HIGH         true
+#define ANEMOMETER_MIN_PULSE_WIDTH_US  1500UL  // Reject RF/EMI & bounce spikes < 1.5 ms
+#define ANEMOMETER_MIN_PERIOD_US       5000UL  // Max 200 Hz valid pulse rate
+#define ANEMOMETER_STOP_TIMEOUT_MS     2500UL  // Force 0.00 Hz if stopped
 #define GPS_RX_PIN             16   // ESP32 UART2 RX2 <- GPS TX
 #define GPS_TX_PIN             17   // ESP32 UART2 TX2 -> GPS RX
 #define GPS_BAUD_RATE          9600
@@ -88,8 +94,8 @@
 
 // --- Scheduling Intervals (milliseconds) ---
 #define ANEMOMETER_SAMPLE_MS         2000UL
-#define TELEMETRY_INTERVAL_MS        5000UL
-#define HEARTBEAT_INTERVAL_MS        30000UL
+#define TELEMETRY_INTERVAL_MS        8000UL   // +3s from previous 5000 ms
+#define HEARTBEAT_INTERVAL_MS        33000UL  // +3s from previous 30000 ms
 #define WIFI_RECONNECT_INTERVAL_MS   10000UL
 #define HTTP_CONNECT_TIMEOUT_MS      8000
 #define HTTP_RESPONSE_TIMEOUT_MS     10000
