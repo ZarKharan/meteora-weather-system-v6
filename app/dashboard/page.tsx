@@ -262,6 +262,11 @@ export default function DashboardPage() {
                   <strong>{latestData.wind_speed.toFixed(2)}</strong>
                   <small>m/s</small>
                 </>
+              ) : isFiniteNumber(latestData?.anemometer_frequency) ? (
+                <>
+                  <strong>{latestData.anemometer_frequency.toFixed(2)}</strong>
+                  <small>Hz (raw)</small>
+                </>
               ) : (
                 <strong className="m-na">—</strong>
               )}
@@ -269,12 +274,12 @@ export default function DashboardPage() {
             <div className="m-metric-meta">
               <span>Cup Anemometer</span>
               <span>
-                {isFiniteNumber(latestData?.anemometer_frequency)
-                  ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
+                {isFiniteNumber(latestData?.wind_speed)
+                  ? isFiniteNumber(latestData?.anemometer_frequency)
+                    ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
+                    : "Faktor kalibrasi firmware"
                   : isFiniteNumber(latestData?.anemometer_pulses)
-                  ? `${latestData.anemometer_pulses} pulsa`
-                  : isFiniteNumber(latestData?.wind_speed)
-                  ? "Faktor kalibrasi firmware"
+                  ? `${latestData.anemometer_pulses} pulsa · belum terkalibrasi m/s`
                   : EMPTY_MESSAGES.sensorUnavailable}
               </span>
             </div>
@@ -629,7 +634,9 @@ export default function DashboardPage() {
                         </td>
                         <td>
                           {isFiniteNumber(r.wind_speed)
-                            ? r.wind_speed.toFixed(2)
+                            ? `${r.wind_speed.toFixed(2)} m/s`
+                            : isFiniteNumber(r.anemometer_frequency)
+                            ? `${r.anemometer_frequency.toFixed(2)} Hz`
                             : "—"}
                         </td>
                         <td>

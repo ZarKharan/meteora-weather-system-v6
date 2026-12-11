@@ -64,6 +64,9 @@ export default function HistoricalCharts({
         temperature: isFiniteNumber(r.temperature) ? r.temperature : null,
         humidity: isFiniteNumber(r.humidity) ? r.humidity : null,
         wind_speed: isFiniteNumber(r.wind_speed) ? r.wind_speed : null,
+        anemometer_frequency: isFiniteNumber(r.anemometer_frequency)
+          ? r.anemometer_frequency
+          : null,
         wind_direction: isFiniteNumber(r.wind_direction) ? r.wind_direction : null,
         uv_index:
           isFiniteNumber(r.uv_index) &&
@@ -85,6 +88,11 @@ export default function HistoricalCharts({
 
   const hasWindSpeed = useMemo(
     () => chartData.some((d) => d.wind_speed !== null),
+    [chartData]
+  );
+
+  const hasAnemFreq = useMemo(
+    () => chartData.some((d) => d.anemometer_frequency !== null),
     [chartData]
   );
 
@@ -252,13 +260,17 @@ export default function HistoricalCharts({
             )}
           </div>
 
-          {/* Chart 2: Wind Speed */}
+          {/* Chart 2: Wind Speed (or Raw Anemometer Frequency before calibration) */}
           <div className="m-chart-card">
             <div className="m-chart-head">
-              <h3>Kecepatan Angin (m/s)</h3>
+              <h3>
+                {hasWindSpeed
+                  ? "Kecepatan Angin (m/s)"
+                  : "Frekuensi Anemometer (Hz · Belum Terkalibrasi)"}
+              </h3>
               <span>Cup Anemometer</span>
             </div>
-            {hasWindSpeed ? (
+            {hasWindSpeed || hasAnemFreq ? (
               <div className="m-chart-box">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
@@ -273,7 +285,7 @@ export default function HistoricalCharts({
                     />
                     <YAxis
                       tick={{ fill: "var(--m-text-muted)", fontSize: 11 }}
-                      unit=" m/s"
+                      unit={hasWindSpeed ? " m/s" : " Hz"}
                       width={52}
                     />
                     <Tooltip
@@ -284,8 +296,14 @@ export default function HistoricalCharts({
                     <Legend />
                     <Line
                       type="monotone"
-                      dataKey="wind_speed"
-                      name="Kecepatan Angin (m/s)"
+                      dataKey={
+                        hasWindSpeed ? "wind_speed" : "anemometer_frequency"
+                      }
+                      name={
+                        hasWindSpeed
+                          ? "Kecepatan Angin (m/s)"
+                          : "Frekuensi Pulsa (Hz)"
+                      }
                       stroke="#146c43"
                       strokeWidth={2}
                       dot={chartData.length <= 30}

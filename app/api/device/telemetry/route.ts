@@ -355,63 +355,91 @@ export async function POST(req: NextRequest) {
     Prefer: "return=representation",
   });
 
-  const fullPayload = { ...corePayload, ...extendedFields };
+  const payloadToSend: Record<string, unknown> = { ...corePayload, ...extendedFields };
+  const skippedColumns: string[] = [];
 
   try {
-    let response = await fetch(tableUrl, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(fullPayload),
-      cache: "no-store",
-    });
+    let response: Response | null = null;
+    let result: Record<string, unknown> | Record<string, unknown>[] | null = null;
 
-    let result = await response.json();
-
-    // Graceful fallback if extended columns have not yet been migrated in Supabase
-    if (
-      !response.ok &&
-      Object.keys(extendedFields).length > 0 &&
-      typeof result?.message === "string" &&
-      result.message.toLowerCase().includes("column")
-    ) {
+    // Strip only individual unmigrated optional columns reported by PostgREST
+    // so existing extended columns (e.g. anemometer_pulses, anemometer_frequency) are still saved.
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       response = await fetch(tableUrl, {
         method: "POST",
         headers,
-        body: JSON.stringify(corePayload),
+        body: JSON.stringify(payloadToSend),
         cache: "no-store",
       });
       result = await response.json();
-      if (response.ok) {
-        return NextResponse.json(
-          {
-            ok: true,
-            record: Array.isArray(result) ? result[0] : result,
-            warning:
-              "Kolom lanjutan belum dimigrasi di Supabase. Jalankan supabase/schema.sql untuk menyimpan field teknis tambahan.",
-          },
-          { status: 201 }
-        );
+
+      if (response.ok) break;
+
+      const msg =
+        result && !Array.isArray(result) && typeof result.message === "string"
+          ? result.message
+          : "";
+
+      const missingMatch = msg.match(
+        /Could not find the '([a-z0-9_]+)' column|column "([a-z0-9_]+)" of relation/i
+      );
+      const missingCol = missingMatch?.[1] || missingMatch?.[2];
+
+      if (missingCol && missingCol in extendedFields && missingCol in payloadToSend) {
+        delete payloadToSend[missingCol];
+        skippedColumns.push(missingCol);
+        continue;
       }
+
+      // Generic fallback if PostgREST reports an unknown column format
+      if (
+        attempt === 0 &&
+        Object.keys(extendedFields).length > 0 &&
+        msg.toLowerCase().includes("column")
+      ) {
+        for (const key of Object.keys(extendedFields)) {
+          if (key in payloadToSend) {
+            delete payloadToSend[key];
+            skippedColumns.push(key);
+          }
+        }
+        continue;
+      }
+
+      break;
     }
 
-    if (!response.ok) {
+    if (!response || !response.ok) {
+      const errMsg =
+        result && !Array.isArray(result) && typeof result.message === "string"
+          ? result.message
+          : undefined;
       return NextResponse.json(
         {
-          error: formatSupabasePermissionError(result?.message, serviceKey),
+          error: formatSupabasePermissionError(errMsg, serviceKey),
         },
         {
           status:
-            response.status >= 400 && response.status < 600
+            response && response.status >= 400 && response.status < 600
               ? response.status
               : 502,
         }
       );
     }
 
-    return NextResponse.json(
-      { ok: true, record: Array.isArray(result) ? result[0] : result },
-      { status: 201 }
-    );
+    const record = Array.isArray(result) ? result[0] : result;
+    if (skippedColumns.length > 0) {
+      return NextResponse.json(
+        {
+          ok: true,
+          record,
+          warning: `Kolom belum dimigrasi di Supabase (${skippedColumns.join(", ")}). Field sensor lain tetap tersimpan. Jalankan supabase/schema.sql untuk melengkapi.`,
+        },
+        { status: 201 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, record }, { status: 201 });
   } catch {
     return NextResponse.json(
       { error: "Gagal terhubung ke Supabase saat menyimpan telemetry." },
