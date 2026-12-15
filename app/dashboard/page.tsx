@@ -5,6 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   Bot,
+  Database,
   Download,
   Gauge,
   MapPin,
@@ -15,6 +16,8 @@ import {
 import DashboardShell from "@/components/DashboardShell";
 import DeviceStatus from "@/components/DeviceStatus";
 import SensorInstrumentDeck from "@/components/SensorInstrumentDeck";
+import WeatherForecast from "@/components/WeatherForecast";
+import DataAssistant from "@/components/DataAssistant";
 import WindCompass from "@/components/WindCompass";
 import HistoricalCharts from "@/components/HistoricalCharts";
 import AIChat from "@/components/AIChat";
@@ -343,6 +346,9 @@ export default function DashboardPage() {
         lastUvSummaryText={lastUvSummaryText}
         gpsPosition={gpsPosition}
       />
+
+      {/* 2.5 METEORA Local Weather Forecast (Today, Tomorrow, Day+2 + Hourly) */}
+      <WeatherForecast deviceId={deviceStatus.deviceId} />
 
       {/* 3. Wind Analysis & UV Technical Monitoring */}
       <div className="m-two-col">
@@ -676,20 +682,38 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* 8. AI Technical Assistant */}
-      <section className="m-panel" id="ai">
-        <div className="m-panel-head">
-          <div>
-            <h2>Asisten Teknis METEORA</h2>
-            <p>
-              Interpretasi data sensor aktual, penjelasan perangkat keras, dan
-              bantuan teknis.
-            </p>
+      {/* 8. Two Separate AI Services: AI Data Assistant (No API Key) & Gemini Live Chat */}
+      <div className="m-two-col">
+        <section className="m-panel" id="data-assistant">
+          <div className="m-panel-head">
+            <div>
+              <span className="wf-kicker">TANPA GEMINI API KEY · SUPABASE GROUNDED</span>
+              <h2>AI Data Assistant METEORA</h2>
+              <p>
+                Analisis langsung data sensor dari database Supabase dengan
+                jejak sumber, jumlah record, dan periode analisis.
+              </p>
+            </div>
+            <Database size={18} />
           </div>
-          <Bot size={18} />
-        </div>
-        <AIChat telemetryContext={aiTelemetryContext} />
-      </section>
+          <DataAssistant deviceId={deviceStatus.deviceId} />
+        </section>
+
+        <section className="m-panel" id="gemini-chat">
+          <div className="m-panel-head">
+            <div>
+              <span className="wf-kicker">GEMINI API · PILIHAN MODEL TERVERIFIKASI</span>
+              <h2>Gemini Live Chat</h2>
+              <p>
+                Asisten teknis umum untuk kalibrasi sensor, firmware ESP32, dan
+                interpretasi cuaca dengan pemilih model Gemini.
+              </p>
+            </div>
+            <Bot size={18} />
+          </div>
+          <AIChat telemetryContext={aiTelemetryContext} />
+        </section>
+      </div>
 
       <footer className="dash-footer">
         METEORA AIoT Weather Station · Data telemetry bersumber dari Supabase

@@ -10,16 +10,17 @@ import {
   Cable,
   ChartNoAxesCombined,
   CloudSun,
-  Compass,
+  CloudSunRain,
   Cpu,
+  Database,
   FileText,
+  GraduationCap,
   LogOut,
   MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Sun,
   Users,
   X,
 } from "lucide-react";
@@ -87,8 +88,8 @@ export default function DashboardShell({
               <CloudSun size={20} />
             </span>
             <span className="m-brand-text">
-              <strong>METEORA</strong>
-              <small>AIoT Weather Station</small>
+              <strong>METEORA V3</strong>
+              <small>Weather Intelligence</small>
             </span>
           </Link>
           <button
@@ -102,30 +103,30 @@ export default function DashboardShell({
         </div>
 
         <nav className="m-nav" aria-label="Navigasi Dashboard">
-          <span className="m-nav-group">PEMANTAUAN</span>
+          <span className="m-nav-group">WEATHER INTELLIGENCE</span>
           <Link
             href="/dashboard"
             className={`m-nav-link ${isDashboardRoot ? "active" : ""}`}
             onClick={() => setMobileOpen(false)}
           >
             <Activity size={17} />
-            <span>Ringkasan</span>
+            <span>Overview</span>
           </Link>
           <Link
-            href="/dashboard#angin"
+            href="/dashboard#sensor"
             className="m-nav-link"
             onClick={() => setMobileOpen(false)}
           >
-            <Compass size={17} />
-            <span>Analisis Angin</span>
+            <ChartNoAxesCombined size={17} />
+            <span>Live Monitoring</span>
           </Link>
           <Link
-            href="/dashboard#uv"
+            href="/dashboard#forecast"
             className="m-nav-link"
             onClick={() => setMobileOpen(false)}
           >
-            <Sun size={17} />
-            <span>Radiasi UV</span>
+            <CloudSunRain size={17} />
+            <span>Weather Forecast</span>
           </Link>
           <Link
             href="/dashboard/maps"
@@ -133,17 +134,25 @@ export default function DashboardShell({
             onClick={() => setMobileOpen(false)}
           >
             <MapPin size={17} />
-            <span>Pemetaan GPS</span>
+            <span>Geospatial GPS</span>
           </Link>
 
-          <span className="m-nav-group">ANALITIK & LAPORAN</span>
+          <span className="m-nav-group">AI & ANALITIK</span>
           <Link
-            href="/dashboard#historis"
+            href="/dashboard#data-assistant"
             className="m-nav-link"
             onClick={() => setMobileOpen(false)}
           >
-            <ChartNoAxesCombined size={17} />
-            <span>Data Historis</span>
+            <Database size={17} />
+            <span>AI Data Assistant</span>
+          </Link>
+          <Link
+            href="/dashboard#gemini-chat"
+            className="m-nav-link"
+            onClick={() => setMobileOpen(false)}
+          >
+            <Bot size={17} />
+            <span>Gemini Live Chat</span>
           </Link>
           <Link
             href="/dashboard/reports"
@@ -151,18 +160,10 @@ export default function DashboardShell({
             onClick={() => setMobileOpen(false)}
           >
             <FileText size={17} />
-            <span>Laporan</span>
-          </Link>
-          <Link
-            href="/dashboard#ai"
-            className="m-nav-link"
-            onClick={() => setMobileOpen(false)}
-          >
-            <Bot size={17} />
-            <span>Asisten AI</span>
+            <span>Reports</span>
           </Link>
 
-          <span className="m-nav-group">PERANGKAT & SISTEM</span>
+          <span className="m-nav-group">PERANGKAT & TIM</span>
           <Link
             href="/dashboard/equipment"
             className={`m-nav-link ${pathname === "/dashboard/equipment" ? "active" : ""}`}
@@ -178,6 +179,14 @@ export default function DashboardShell({
           >
             <Cable size={17} />
             <span>Integrasi ESP32</span>
+          </Link>
+          <Link
+            href="/dashboard/team"
+            className={`m-nav-link ${pathname === "/dashboard/team" ? "active" : ""}`}
+            onClick={() => setMobileOpen(false)}
+          >
+            <GraduationCap size={17} />
+            <span>Our Team (Group 5)</span>
           </Link>
           <Link
             href="/dashboard/users"
