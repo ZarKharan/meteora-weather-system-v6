@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { ArrowDownRight, ArrowRight, Activity, CloudSun, Droplets, MapPinned, Satellite, Thermometer, Wind, Menu, X, ShieldCheck, Waves, BrainCircuit, RadioTower, ChartNoAxesCombined, BookOpen, Map, Trees, House, Building2, Sprout } from "lucide-react";
 import WeatherStationAnimation from "@/components/WeatherStationAnimation";
-import TeamSection from "@/components/TeamSection";
 
 const features = [
   {n:"01",title:"Pantau kondisi sekitar",desc:"Pantau suhu udara, arah dan kecepatan angin, serta intensitas radiasi ultraviolet (UV) menggunakan perangkat portabel.",icon:CloudSun},
@@ -28,7 +27,7 @@ export default function LandingPage(){
  const [mobileOpen,setMobileOpen]=useState(false);
  const [navVisible,setNavVisible]=useState(true);
  useEffect(()=>{const nodes=document.querySelectorAll(".reveal-on-scroll");const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("is-visible");observer.unobserve(entry.target)}}),{threshold:.12});nodes.forEach(n=>observer.observe(n));return()=>observer.disconnect()},[]);
- const nav=[["Beranda","#beranda"],["Tentang","#tentang"],["Lokasi penggunaan","#lokasi"],["Cara Kerja","#cara-kerja"],["Tim","#tim"]];
+ const nav=[["Beranda","#beranda"],["Tentang","#tentang"],["Lokasi penggunaan","#lokasi"],["Cara Kerja","#cara-kerja"],["Fitur","#fitur"]];
  return <main className={`landing ${!navVisible?"landing-nav-hidden":""}`}>
   {navVisible&&<header className="landing-nav">
    <a href="#beranda" className="logo-lockup"><Image src="/images/meteora-logo.png" alt="Logo METEORA" width={190} height={55} priority/><span className="logo-fallback">METEORA</span></a>
@@ -63,7 +62,6 @@ export default function LandingPage(){
    <div className="workflow-line">{steps.map(s=><article className="step-card" key={s[0]}><div className="step-number">{s[0]}</div><h3>{s[1]}</h3><p>{s[2]}</p></article>)}</div>
    <div className="sensor-strip"><div className="sensor-strip-title"><RadioTower size={20}/><span>RANCANGAN SENSOR</span></div><div className="sensor-chip"><Thermometer size={17}/> SHT31 <small>Suhu & RH</small></div><div className="sensor-chip"><Wind size={17}/> Wind Vane <small>Arah angin</small></div><div className="sensor-chip"><Wind size={17}/> Cup Anemometer <small>Kecepatan</small></div><div className="sensor-chip"><Activity size={17}/> GUVA-S12SD <small>UV</small></div><div className="sensor-chip"><Satellite size={17}/> u-blox M8N/M10 <small>GPS</small></div></div>
   </section>
-  <section id="tim" className="section-pad v3-landing-team reveal-on-scroll"><TeamSection compact /></section>
   <section id="fitur" className="cta-section reveal-on-scroll"><div className="cta-glow"></div><div className="cta-content"><span className="section-kicker">LANGKAH BERIKUTNYA</span><h2>Mulai jelajahi data<br/><em>bersama METEORA.</em></h2><p>Masuk ke dashboard prototipe untuk melihat rancangan monitoring, peta, histori, dan pratinjau analitik.</p><Link className="btn btn-light" href="/login">Masuk / Daftar <ArrowRight size={17}/></Link><a className="manual-cta-link" href="/manual-penggunaan.pdf" target="_blank"><BookOpen size={16}/> Baca buku panduan penggunaan</a></div><div className="cta-mark"><Image src="/images/meteora-logo.png" alt="" width={300} height={90}/><span>PORTABLE AIoT WEATHER STATION</span></div></section>
   <footer className="site-footer"><div className="footer-main"><div className="footer-brand"><Image src="/images/meteora-logo.png" alt="METEORA" width={190} height={55}/><p>Stasiun cuaca portabel untuk membaca kondisi lingkungan melalui sensor, GPS, dan analisis data.</p><span className="footer-status"><i className="live-dot"/> PROTOTIPE PENGEMBANGAN</span></div><div className="footer-col"><b>JELAJAHI</b>{nav.map(n=><a key={n[0]} href={n[1]}>{n[0]}</a>)}</div><div className="footer-col"><b>TEKNOLOGI</b><span>ESP32 & Multi-Sensor</span><span>Geolokasi GPS</span><span>Visualisasi Historis</span><span>Decision Tree / Machine Learning</span></div><div className="footer-col"><b>AKSES</b><Link href="/dashboard/maps">Pemetaan satelit</Link><Link href="/dashboard">Dashboard</Link><a href="/manual-penggunaan.pdf" target="_blank">Buku panduan</a><Link href="/login">Masuk ke Platform</Link></div></div><div className="footer-bottom"><span>© 2026 METEORA · Prototipe akademik</span><span>Telemetry aktual disinkronkan dari ESP32 melalui REST API dan Supabase.</span></div></footer>
  </main>

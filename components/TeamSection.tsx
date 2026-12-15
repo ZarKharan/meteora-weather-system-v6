@@ -7,6 +7,7 @@ export interface TeamMember {
   fullName: string;
   photo: string;
   role: string;
+  objectPosition?: string;
 }
 
 export const GROUP_5_MEMBERS: ReadonlyArray<TeamMember> = [
@@ -15,24 +16,28 @@ export const GROUP_5_MEMBERS: ReadonlyArray<TeamMember> = [
     fullName: "Nadzar Rahman Khalid",
     photo: "/images/team/nadzar.png",
     role: "Anggota Tim · Kelompok 5",
+    objectPosition: "center 88%",
   },
   {
     nickname: "Rafi",
     fullName: "Rafi Suryaputra Susanto",
     photo: "/images/team/rafi.jpeg",
     role: "Anggota Tim · Kelompok 5",
+    objectPosition: "center 20%",
   },
   {
     nickname: "Tito",
     fullName: "Ferdinandus Brian Tito",
     photo: "/images/team/tito.png",
     role: "Anggota Tim · Kelompok 5",
+    objectPosition: "center 20%",
   },
   {
     nickname: "Junjun",
     fullName: "Dimas Juana Riski",
     photo: "/images/team/junjun.png",
     role: "Anggota Tim · Kelompok 5",
+    objectPosition: "center 20%",
   },
 ];
 
@@ -63,6 +68,7 @@ export default function TeamSection({ compact = false }: { compact?: boolean }) 
                 src={member.photo}
                 alt={`Foto ${member.fullName}`}
                 loading="lazy"
+                style={{ objectPosition: member.objectPosition || "center top" }}
               />
             </div>
             <div className="v3-member-info">

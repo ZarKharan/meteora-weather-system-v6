@@ -2838,3 +2838,124 @@ html[data-theme="dark"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* BMKG-inspired Forecast Hero Banner & Moon/Weather Icon Animations */
+.wf-hero-banner {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #eef6ff 0%, #f0faf6 100%);
+  border: 1px solid #d5e7f2;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+html[data-theme="dark"] .wf-hero-banner {
+  background: linear-gradient(120deg, #122638 0%, #102a29 100%);
+  border-color: #244052;
+}
+
+.wf-hero-icon-big {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.wf-moon {
+  color: #334155;
+  animation: wf-moon-rock 5s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .wf-moon {
+  color: #cbd5e1;
+}
+
+@keyframes wf-moon-rock {
+  0%, 100% { transform: rotate(-6deg) translateY(0); }
+  50% { transform: rotate(6deg) translateY(-4px); }
+}
+
+.wf-hero-main {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wf-hero-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: var(--m-text-muted);
+}
+
+.wf-hero-temp-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wf-hero-temp-row strong {
+  font-family: Manrope, sans-serif;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--m-text);
+  line-height: 1;
+}
+
+.wf-hero-cond {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+}
+
+.wf-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--m-text-muted);
+}
+
+.wf-hero-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wf-hero-pills b {
+  color: var(--m-text);
+}
+
+.wf-hour-hum {
+  font-size: 11px;
+  color: var(--m-text-muted);
+}
+
+.wf-hour-wind-row {
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.wf-hour-wind-row b {
+  font-size: 11px;
+  color: var(--m-text);
+}
+
+.wf-hour-wind-row small {
+  font-size: 10px;
+  color: var(--m-text-muted);
+}
