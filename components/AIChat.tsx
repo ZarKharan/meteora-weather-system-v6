@@ -29,16 +29,22 @@ interface AIChatProps {
 
 const DEFAULT_MODELS: ModelOption[] = [
   {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash (Utama)",
+    id: "gemini-3-flash-preview",
+    label: "Gemini 3 Flash Preview (Rekomendasi)",
     tier: "utama",
-    description: "Seimbang antara kecepatan dan ketepatan.",
+    description: "Model Gemini 3 Flash terbaru.",
   },
   {
-    id: "gemini-2.5-pro",
-    label: "Gemini 2.5 Pro (Alternatif)",
+    id: "gemini-3.1-pro-preview",
+    label: "Gemini 3.1 Pro Preview (Alternatif)",
     tier: "alternatif",
-    description: "Analisis mendalam.",
+    description: "Penalaran mendalam Gemini 3.",
+  },
+  {
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash (Stabil)",
+    tier: "utama",
+    description: "Seimbang dan stabil.",
   },
   {
     id: "gemini-2.5-flash-lite",
@@ -50,7 +56,7 @@ const DEFAULT_MODELS: ModelOption[] = [
 
 export default function AIChat({ telemetryContext }: AIChatProps) {
   const [models, setModels] = useState<ModelOption[]>(DEFAULT_MODELS);
-  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
+  const [selectedModel, setSelectedModel] = useState("gemini-3-flash-preview");
   const [includeContext, setIncludeContext] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);

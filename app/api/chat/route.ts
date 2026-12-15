@@ -15,16 +15,22 @@ interface AiModelOption {
  */
 const AI_MODEL_OPTIONS: ReadonlyArray<AiModelOption> = [
   {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash (Utama)",
+    id: "gemini-3-flash-preview",
+    label: "Gemini 3 Flash Preview (Rekomendasi)",
     tier: "utama",
-    description: "Seimbang antara kecepatan dan ketepatan analisis teknis.",
+    description: "Model Gemini 3 Flash terbaru yang terverifikasi pada API key.",
   },
   {
-    id: "gemini-2.5-pro",
-    label: "Gemini 2.5 Pro (Alternatif)",
+    id: "gemini-3.1-pro-preview",
+    label: "Gemini 3.1 Pro Preview (Alternatif)",
     tier: "alternatif",
-    description: "Penalaran mendalam untuk analisis data dan perangkat.",
+    description: "Penalaran mendalam generasi Gemini 3.",
+  },
+  {
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash (Stabil)",
+    tier: "utama",
+    description: "Seimbang antara kecepatan dan ketepatan analisis teknis.",
   },
   {
     id: "gemini-2.5-flash-lite",
@@ -35,7 +41,7 @@ const AI_MODEL_OPTIONS: ReadonlyArray<AiModelOption> = [
 ];
 
 const ALLOWED_MODEL_IDS = new Set(AI_MODEL_OPTIONS.map((m) => m.id));
-const DEFAULT_MODEL_ID = "gemini-2.5-flash";
+const DEFAULT_MODEL_ID = "gemini-3-flash-preview";
 
 interface IncomingMessage {
   role: "user" | "assistant";
