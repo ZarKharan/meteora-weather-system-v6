@@ -330,23 +330,38 @@ static void readAveragedAdc(int pin, uint16_t &outRaw, float &outVoltageV, uint8
 }
 
 /*
- * Dedicated Wind Vane calibration function.
+ * Dedicated Wind Vane 16-point calibration function.
  * Meteorological convention: 0° = North (wind blowing FROM North), clockwise.
- * Returns NAN (serialized as JSON null) until WIND_VANE_CALIBRATED is set true
- * and calibrated against your physical wind vane's voltage/resistance table.
+ * Uses the 16-point voltage mapping from METEORA PCB documentation (0..WIND_VANE_FULL_SCALE_V).
+ * Magnetic declination in Purwokerto (~+0.5°) is negligible vs 22.5° 16-point resolution.
  */
 static float calibrateWindVaneDegrees(uint16_t rawAdc, float adcVoltageV) {
+#if WIND_VANE_CALIBRATED
+  if (!isfinite(adcVoltageV) || adcVoltageV < 0.0f) return NAN;
+
+  // ESP32 ADC1 has a ~0.14V floor when rawAdc is near 0 -> map directly to 0.0° (North)
+  float deg = 0.0f;
+  if (rawAdc > 5) {
+    const float fullScale = (WIND_VANE_FULL_SCALE_V > 0.1f) ? WIND_VANE_FULL_SCALE_V : 2.50f;
+    float bestDist = 999.0f;
+    int bestIdx = 0;
+    for (int i = 0; i < 16; i++) {
+      const float expectedV = ((float)i / 16.0f) * fullScale;
+      const float dist = fabsf(adcVoltageV - expectedV);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    deg = (float)bestIdx * 22.5f;
+  }
+
+  deg = fmodf(deg + WIND_VANE_NORTH_OFFSET_DEG, 360.0f);
+  if (deg < 0.0f) deg += 360.0f;
+  return deg;
+#else
   (void)rawAdc;
   (void)adcVoltageV;
-#if WIND_VANE_CALIBRATED
-  // Replace with your verified lookup table or linear formula from CALIBRATION_GUIDE.md.
-  // Example for a verified 0-5.0V linear sensor through 0.5x PCB divider (0-2.5V at GPIO34):
-  // float deg = (adcVoltageV / 2.50f) * 360.0f;
-  // if (deg < 0.0f) deg = 0.0f;
-  // if (deg >= 360.0f) deg = fmodf(deg, 360.0f);
-  // return deg;
-  return NAN;
-#else
   return NAN;
 #endif
 }
@@ -885,14 +900,16 @@ void loop() {
     pollGpsContinuously();
     readAllSensors();
     const String dataJson = buildTelemetryJson();
-    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz (NoiseRej=%lu,Pin=%s) WV_raw=%u UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu,fix=%lu,fail=%lu)\n",
+    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz (NoiseRej=%lu,Pin=%s) WV=%sdeg(raw=%u,V=%.3f) UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu,fix=%lu,fail=%lu)\n",
                   isfinite(gSnap.temperatureC) ? String(gSnap.temperatureC, 1).c_str() : "null",
                   isfinite(gSnap.humidityPct) ? String(gSnap.humidityPct, 1).c_str() : "null",
                   (unsigned long)gSnap.anemPulses,
                   gSnap.anemFreqHz,
                   (unsigned long)gSnap.anemNoiseRejected,
                   digitalRead(ANEMOMETER_PULSE_PIN) ? "H" : "L",
+                  isfinite(gSnap.windDirectionDeg) ? String(gSnap.windDirectionDeg, 1).c_str() : "null",
                   (unsigned int)gSnap.windVaneRaw,
+                  gSnap.windVaneVoltageV,
                   (unsigned int)gSnap.uvRaw,
                   gSnap.uvVoltageV,
                   gSnap.gpsFix ? "FIX" : (gps.charsProcessed() > 0 ? "NO-FIX" : "NO-NMEA"),

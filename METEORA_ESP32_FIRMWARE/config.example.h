@@ -86,7 +86,9 @@
 #define ANEMOMETER_FACTOR_MS_PER_HZ  0.0f   // e.g. from datasheet: v = K * f + offset
 #define ANEMOMETER_OFFSET_MS         0.0f
 
-#define WIND_VANE_CALIBRATED         false  // Update LUT in METEORA_ESP32_FIRMWARE.ino
+#define WIND_VANE_CALIBRATED         true   // 16-point linear baseline (verify with compass)
+#define WIND_VANE_FULL_SCALE_V       2.50f  // 2.50V for PCB 0-5V x0.5 divider; 3.10V for direct 3.3V
+#define WIND_VANE_NORTH_OFFSET_DEG   0.0f   // Software North alignment offset
 
 #define UV_SENSOR_CALIBRATED         false
 #define UV_INDEX_SLOPE               0.0f   // Calibrated slope: UVI = slope * V + offset
