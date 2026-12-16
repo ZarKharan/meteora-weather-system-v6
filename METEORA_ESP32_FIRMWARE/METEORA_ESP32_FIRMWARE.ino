@@ -418,7 +418,8 @@ static void pollGpsContinuously() {
     gps.encode(gpsSerial.read());
   }
 
-  const bool locValid = gps.location.isValid() && (gps.location.age() < 5000UL);
+  // Allow up to 15s age so an HTTPS POST (~1-3s) never invalidates a valid GPS fix
+  const bool locValid = gps.location.isValid() && (gps.location.age() < 15000UL);
   const double lat = gps.location.lat();
   const double lng = gps.location.lng();
   const bool nonZero = (fabs(lat) > 1e-6) || (fabs(lng) > 1e-6);
@@ -434,7 +435,7 @@ static void pollGpsContinuously() {
     gSnap.longitude = NAN;
   }
 
-  if (gps.satellites.isValid() && gps.satellites.age() < 10000UL) {
+  if (gps.satellites.isValid() && gps.satellites.age() < 15000UL) {
     gSnap.satellites = (int)gps.satellites.value();
   } else {
     gSnap.satellites = -1;
@@ -838,9 +839,10 @@ void setup() {
                 digitalRead(ANEMOMETER_PULSE_PIN) ? "HIGH" : "LOW",
                 (unsigned long)ANEMOMETER_MIN_PULSE_WIDTH_US);
 
-  // Configure GPS UART2
+  // Configure GPS UART2 with larger 1024-byte RX buffer so NMEA sentences aren't dropped during HTTPS POST
+  gpsSerial.setRxBufferSize(1024);
   gpsSerial.begin(GPS_BAUD_RATE, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
-  Serial.printf("[GPS] UART2 started at %d baud (RX=%d, TX=%d)\n",
+  Serial.printf("[GPS] UART2 started at %d baud (RX=%d, TX=%d, buf=1024B)\n",
                 GPS_BAUD_RATE, GPS_RX_PIN, GPS_TX_PIN);
 
   // Start Wi-Fi connection (non-blocking)
@@ -880,9 +882,10 @@ void loop() {
   // 5. Periodic Sensor Read & Telemetry POST
   if (now - gLastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
     gLastTelemetryMs = now;
+    pollGpsContinuously();
     readAllSensors();
     const String dataJson = buildTelemetryJson();
-    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz (NoiseRej=%lu,Pin=%s) WV_raw=%u UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu)\n",
+    Serial.printf("[DATA] T=%sC RH=%s%% Pulses=%lu Freq=%.2fHz (NoiseRej=%lu,Pin=%s) WV_raw=%u UV_raw=%u UV_V=%.3fV GPS=%s(sat=%d,nmea=%lu,fix=%lu,fail=%lu)\n",
                   isfinite(gSnap.temperatureC) ? String(gSnap.temperatureC, 1).c_str() : "null",
                   isfinite(gSnap.humidityPct) ? String(gSnap.humidityPct, 1).c_str() : "null",
                   (unsigned long)gSnap.anemPulses,
@@ -894,7 +897,9 @@ void loop() {
                   gSnap.uvVoltageV,
                   gSnap.gpsFix ? "FIX" : (gps.charsProcessed() > 0 ? "NO-FIX" : "NO-NMEA"),
                   gSnap.satellites,
-                  (unsigned long)gps.charsProcessed());
+                  (unsigned long)gps.charsProcessed(),
+                  (unsigned long)gps.sentencesWithFix(),
+                  (unsigned long)gps.failedChecksum());
 
     if (postJsonToApi(dataJson, "telemetry")) {
       triggerDataLedPulse(250UL);
