@@ -640,7 +640,8 @@ static String buildTelemetryJson() {
 static void startWifiConnection() {
   Serial.printf("[WiFi] Connecting to SSID \"%s\"...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false); // Prevent ESP32 modem sleep from breaking HTTPS TLS handshakes
+  // 15 dBm reduces peak TX current spikes so ESP32 doesn't brown-out when sensors share 3.3V
+  WiFi.setTxPower(WIFI_POWER_15dBm);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   gWifiConnecting = true;
@@ -670,7 +671,8 @@ static void maintainWifiConnection() {
 
   const uint32_t now = millis();
   if (now - gLastWifiAttemptMs >= WIFI_RECONNECT_INTERVAL_MS) {
-    Serial.println("[WiFi] Disconnected — attempting non-blocking reconnect...");
+    Serial.printf("[WiFi] Not connected (status=%d: 1=NO_SSID, 4=AUTH_FAIL, 6=DISCONNECTED) — retrying...\n",
+                  (int)st);
     WiFi.disconnect(false, false);
     startWifiConnection();
   }
