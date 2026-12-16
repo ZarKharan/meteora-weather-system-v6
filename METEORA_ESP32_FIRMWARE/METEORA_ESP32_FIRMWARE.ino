@@ -109,6 +109,25 @@ A1UdDgQWBBSATNbrdP9JNqPV2Py1PsVq8JQdjDAKBggqhkjOPQQDAwNpADBmAjEA6ED/g94D
 9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8p/SgguMh
 1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
 -----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIDXzCCAkegAwIBAgILBAAAAAABIVhTCKIwDQYJKoZIhvcNAQELBQAwTDEgMB4GA1UECxMX
+R2xvYmFsU2lnbiBSb290IENBIC0gUjMxEzARBgNVBAoTCkdsb2JhbFNpZ24xEzARBgNVBAMT
+Ckdsb2JhbFNpZ24wHhcNMDkwMzE4MTAwMDAwWhcNMjkwMzE4MTAwMDAwWjBMMSAwHgYDVQQL
+ExdHbG9iYWxTaWduIFJvb3QgQ0EgLSBSMzETMBEGA1UEChMKR2xvYmFsU2lnbjETMBEGA1UE
+AxMKR2xvYmFsU2lnbjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMwldpB5Bngi
+FvXAg7aEyiie/QV2EcWtiHL8RgJDx7KKnQRfJMsuS+FggkbhUqsMgUdwbN1k0ev1LKMPgj0M
+K66X17YUhhB5uzsTgHeMCOFJ0mpiLx9e+pZo34knlTifBtc+ycsmWQ1z3rDI6SYOgxXG71uL
+0gRgykmmKPZpO/bLyCiR5Z2KYVc3rHQU3HTgOu5yLy6c+9C7v/U9AOEGM+iCK65TpjoWc4zd
+QQ4gOsC0p6Hpsk+QLjJg6VfLuQSSaGjlOCZgdbKfd/+RFO+uIEn8rUAVSNECMWEZXriX7613
+t2Saer9fwRPvm2L7DWzgVGkWqQPabumDk3F2xmmFghcCAwEAAaNCMEAwDgYDVR0PAQH/BAQD
+AgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFI/wS3+oLkUkrk1Q+mOai97i3Ru8MA0G
+CSqGSIb3DQEBCwUAA4IBAQBLQNvAUKr+yAzv95ZURUm7lgAJQayzE4aGKAczymvmdLm6AC2u
+pArT9fHxD4q/c2dKg8dEe3jgr25sbwMpjjM5RcOO5LlXbKr8EpbsU8Yt5CRsuZRj+9xTaGdW
+PoO4zzUhw8lo/s7awlOqzJCK6fBdRoyV3XpYKBovHd7NADdBj+1EbddTKJd+82cEHhXXipa0
+095MJ6RMG3NzdvQXmcIfeg7jLQitChws/zyrVQ4PkX4268NXSb7hLi18YIvDQVETI53O9zJr
+lAGomecsMx86OyXShkDOOyyGeMlhLxS67ttVb9+E7gUJTb0o2HLO02JQZR7rkpeDMdmztcpH
+WD9f
+-----END CERTIFICATE-----
 )EOF";
 
 // =============================================================================
@@ -193,6 +212,7 @@ static bool gSht31Ready = false;
 static uint8_t gSht31ActiveAddr = SHT31_I2C_ADDR;
 static bool gWifiConnecting = false;
 static bool gSentInitialHeartbeat = false;
+static uint32_t gWifiConnectedAtMs = 0;
 static uint32_t gLastAnemSampleMs = 0;
 static uint32_t gLastTelemetryMs = 0;
 static uint32_t gLastHeartbeatMs = 0;
@@ -604,6 +624,7 @@ static String buildTelemetryJson() {
 static void startWifiConnection() {
   Serial.printf("[WiFi] Connecting to SSID \"%s\"...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false); // Prevent ESP32 modem sleep from breaking HTTPS TLS handshakes
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   gWifiConnecting = true;
@@ -615,8 +636,18 @@ static void maintainWifiConnection() {
   if (st == WL_CONNECTED) {
     if (gWifiConnecting) {
       gWifiConnecting = false;
-      Serial.printf("[WiFi] Connected! IP=%s RSSI=%d dBm\n",
-                    WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      gWifiConnectedAtMs = millis();
+      gSentInitialHeartbeat = false;
+      // Clear stale backoff when Wi-Fi reconnects
+      gHttpBackoffMs = 0;
+      gNextHttpAllowedMs = 0;
+      // Sync NTP clock (WIB UTC+7) for accurate TLS certificate validation
+      configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com");
+      Serial.printf("[WiFi] Connected! IP=%s GW=%s DNS=%s RSSI=%d dBm\n",
+                    WiFi.localIP().toString().c_str(),
+                    WiFi.gatewayIP().toString().c_str(),
+                    WiFi.dnsIP().toString().c_str(),
+                    WiFi.RSSI());
     }
     return;
   }
@@ -646,7 +677,28 @@ static bool postJsonToApi(const String& payload, const char* label) {
     return false;
   }
 
+  // Extract host from API_ENDPOINT for DNS diagnostics
+  String ep = String(API_ENDPOINT);
+  int hostStart = ep.indexOf("://");
+  hostStart = (hostStart >= 0) ? hostStart + 3 : 0;
+  int hostEnd = ep.indexOf('/', hostStart);
+  String host = (hostEnd > hostStart) ? ep.substring(hostStart, hostEnd) : ep.substring(hostStart);
+
+  IPAddress resolvedIp;
+  if (!WiFi.hostByName(host.c_str(), resolvedIp)) {
+    gConsecutiveHttpFailures++;
+    gHttpBackoffMs = (gHttpBackoffMs == 0)
+                       ? HTTP_BACKOFF_INITIAL_MS
+                       : min(gHttpBackoffMs * 2UL, HTTP_BACKOFF_MAX_MS);
+    gNextHttpAllowedMs = millis() + gHttpBackoffMs;
+    gLastHttpErrorReason = "DNS lookup failed for " + host + " (check hotspot internet)";
+    Serial.printf("[API] %s DNS ERROR: cannot resolve %s — retry in %lu ms\n",
+                  label, host.c_str(), (unsigned long)gHttpBackoffMs);
+    return false;
+  }
+
   WiFiClientSecure client;
+  client.setHandshakeTimeout(15);
 #if TLS_ALLOW_INSECURE_PROTOTYPE
   Serial.println("[TLS] WARNING: setInsecure() enabled — prototype testing only, NOT for production!");
   client.setInsecure();
@@ -655,6 +707,7 @@ static bool postJsonToApi(const String& payload, const char* label) {
 #endif
 
   HTTPClient http;
+  http.setReuse(false);
   http.setConnectTimeout(HTTP_CONNECT_TIMEOUT_MS);
   http.setTimeout(HTTP_RESPONSE_TIMEOUT_MS);
 
@@ -671,6 +724,8 @@ static bool postJsonToApi(const String& payload, const char* label) {
   pauseAnemometerCounting();
   const int httpCode = http.POST(payload);
   const String responseBody = (httpCode > 0) ? http.getString() : "";
+  char tlsErrBuf[128] = {0};
+  int tlsErrCode = (httpCode < 0) ? client.lastError(tlsErrBuf, sizeof(tlsErrBuf)) : 0;
   http.end();
   resumeAnemometerCounting();
 
@@ -695,9 +750,12 @@ static bool postJsonToApi(const String& payload, const char* label) {
   gNextHttpAllowedMs = millis() + gHttpBackoffMs;
 
   if (httpCode < 0) {
-    gLastHttpErrorReason = "NET/TLS " + String(httpCode) + " (" + http.errorToString(httpCode) + ")";
-    Serial.printf("[API] %s NETWORK/TLS ERROR (%d: %s) — retry backoff %lu ms\n",
-                  label, httpCode, http.errorToString(httpCode).c_str(),
+    gLastHttpErrorReason =
+      "NET/TLS " + String(httpCode) + " (" + http.errorToString(httpCode) +
+      ", IP=" + resolvedIp.toString() +
+      (tlsErrCode != 0 ? ", TLS=" + String(tlsErrCode) + ":" + String(tlsErrBuf) : "") + ")";
+    Serial.printf("[API] %s %s — retry backoff %lu ms\n",
+                  label, gLastHttpErrorReason.c_str(),
                   (unsigned long)gHttpBackoffMs);
   } else if (httpCode == 400) {
     gLastHttpErrorReason = "HTTP 400: " + responseBody.substring(0, 120);
@@ -805,15 +863,18 @@ void loop() {
 
   const uint32_t now = millis();
 
-  // 4. Send initial heartbeat immediately once Wi-Fi connects, then every HEARTBEAT_INTERVAL_MS
-  if ((WiFi.status() == WL_CONNECTED && !gSentInitialHeartbeat) ||
-      (now - gLastHeartbeatMs >= HEARTBEAT_INTERVAL_MS)) {
+  // 4. Send initial heartbeat once Wi-Fi has warmed up (1.5s), then every HEARTBEAT_INTERVAL_MS
+  const bool wifiReadyForInitialHb =
+    (WiFi.status() == WL_CONNECTED) &&
+    !gSentInitialHeartbeat &&
+    (now - gWifiConnectedAtMs >= 1500UL);
+
+  if (wifiReadyForInitialHb || (now - gLastHeartbeatMs >= HEARTBEAT_INTERVAL_MS)) {
     gLastHeartbeatMs = now;
+    gSentInitialHeartbeat = true; // Prevent rapid retry spam on failure; backoff governs retries
     const String hbJson = buildHeartbeatJson();
     Serial.printf("[HB]  Sending heartbeat (%u bytes)\n", hbJson.length());
-    if (postJsonToApi(hbJson, "heartbeat")) {
-      gSentInitialHeartbeat = true;
-    }
+    postJsonToApi(hbJson, "heartbeat");
   }
 
   // 5. Periodic Sensor Read & Telemetry POST
