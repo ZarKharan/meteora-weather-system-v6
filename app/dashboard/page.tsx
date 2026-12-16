@@ -152,9 +152,7 @@ export default function DashboardPage() {
   const lastUv = useMemo(
     () =>
       findLastValidReading(latestData, rows, (r) => {
-        const cal =
-          r.uv_calibrated === true ||
-          (r.uv_calibrated !== false && settings.uvCalibrated);
+        const cal = r.uv_calibrated !== false && isFiniteNumber(r.uv_index);
         const cat = getUvCategory(r.uv_index, cal);
         if (cat) {
           return {
@@ -192,9 +190,8 @@ export default function DashboardPage() {
 
   const uvEffectiveCalibrated = useMemo(() => {
     if (!latestData) return false;
-    if (latestData.uv_calibrated === true) return true;
     if (latestData.uv_calibrated === false) return false;
-    return settings.uvCalibrated;
+    return isFiniteNumber(latestData.uv_index) || settings.uvCalibrated;
   }, [latestData, settings.uvCalibrated]);
 
   const uvCategory = useMemo(
@@ -423,7 +420,7 @@ export default function DashboardPage() {
           ) : uvCategory ? (
             <div className="m-uv-hero">
               <div className="m-uv-score">
-                <span>UV INDEX TERKALIBRASI</span>
+                <span>UV INDEX (GUVA-S12SD)</span>
                 <strong>{uvCategory.index.toFixed(1)}</strong>
               </div>
               <span
@@ -434,6 +431,21 @@ export default function DashboardPage() {
                 }}
               >
                 {uvCategory.category} · {uvCategory.labelId}
+              </span>
+            </div>
+          ) : isFiniteNumber(latestData?.uv_voltage) ||
+            isFiniteNumber(latestData?.uv_raw) ? (
+            <div className="m-uv-hero">
+              <div className="m-uv-score">
+                <span>PEMBACAAN LANGSUNG GUVA-S12SD</span>
+                <strong>
+                  {isFiniteNumber(latestData?.uv_voltage)
+                    ? `${latestData.uv_voltage.toFixed(3)} V`
+                    : `ADC ${latestData?.uv_raw}`}
+                </strong>
+              </div>
+              <span className="m-badge neutral">
+                Raw ADC: {isFiniteNumber(latestData?.uv_raw) ? latestData.uv_raw : "—"}
               </span>
             </div>
           ) : (
@@ -659,11 +671,10 @@ export default function DashboardPage() {
                             : "—"}
                         </td>
                         <td>
-                          {isFiniteNumber(r.uv_index) &&
-                          (r.uv_calibrated === true ||
-                            (r.uv_calibrated !== false &&
-                              settings.uvCalibrated))
+                          {isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
                             ? r.uv_index.toFixed(1)
+                            : isFiniteNumber(r.uv_voltage)
+                            ? `${r.uv_voltage.toFixed(3)} V`
                             : "—"}
                         </td>
                         <td>

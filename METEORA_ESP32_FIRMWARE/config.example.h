@@ -90,8 +90,8 @@
 #define WIND_VANE_FULL_SCALE_V       2.50f  // 2.50V for PCB 0-5V x0.5 divider; 3.10V for direct 3.3V
 #define WIND_VANE_NORTH_OFFSET_DEG   0.0f   // Software North alignment offset
 
-#define UV_SENSOR_CALIBRATED         false
-#define UV_INDEX_SLOPE               0.0f   // Calibrated slope: UVI = slope * V + offset
+#define UV_SENSOR_CALIBRATED         true
+#define UV_INDEX_SLOPE               10.0f  // Direct GUVA-S12SD conversion (~100mV = 1 UVI)
 #define UV_INDEX_OFFSET              0.0f
 
 // --- Scheduling Intervals (milliseconds) ---

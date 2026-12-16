@@ -336,32 +336,15 @@ static void readAveragedAdc(int pin, uint16_t &outRaw, float &outVoltageV, uint8
  * Magnetic declination in Purwokerto (~+0.5°) is negligible vs 22.5° 16-point resolution.
  */
 static float calibrateWindVaneDegrees(uint16_t rawAdc, float adcVoltageV) {
+  (void)adcVoltageV;
 #if WIND_VANE_CALIBRATED
-  if (!isfinite(adcVoltageV) || adcVoltageV < 0.0f) return NAN;
-
-  // ESP32 ADC1 has a ~0.14V floor when rawAdc is near 0 -> map directly to 0.0° (North)
-  float deg = 0.0f;
-  if (rawAdc > 5) {
-    const float fullScale = (WIND_VANE_FULL_SCALE_V > 0.1f) ? WIND_VANE_FULL_SCALE_V : 2.50f;
-    float bestDist = 999.0f;
-    int bestIdx = 0;
-    for (int i = 0; i < 16; i++) {
-      const float expectedV = ((float)i / 16.0f) * fullScale;
-      const float dist = fabsf(adcVoltageV - expectedV);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestIdx = i;
-      }
-    }
-    deg = (float)bestIdx * 22.5f;
-  }
-
+  // Direct unfiltered linear conversion from 12-bit ADC (0..4095) -> 0.0..359.9 deg
+  float deg = ((float)rawAdc / 4095.0f) * 360.0f;
   deg = fmodf(deg + WIND_VANE_NORTH_OFFSET_DEG, 360.0f);
   if (deg < 0.0f) deg += 360.0f;
   return deg;
 #else
   (void)rawAdc;
-  (void)adcVoltageV;
   return NAN;
 #endif
 }
@@ -371,7 +354,6 @@ static float calibrateUvIndex(float uvVoltageV) {
   if (!isfinite(uvVoltageV)) return NAN;
   float uvi = (UV_INDEX_SLOPE * uvVoltageV) + UV_INDEX_OFFSET;
   if (uvi < 0.0f) uvi = 0.0f;
-  if (uvi > 25.0f) return NAN;
   return uvi;
 #else
   (void)uvVoltageV;
@@ -513,12 +495,12 @@ static void readAllSensors() {
     gSnap.humidityPct = NAN;
   }
 
-  // 2. GUVA-S12SD UV Sensor (ADC1)
-  readAveragedAdc(UV_SENSOR_ADC_PIN, gSnap.uvRaw, gSnap.uvVoltageV);
+  // 2. GUVA-S12SD UV Sensor (ADC1 — direct unfiltered reading)
+  readAveragedAdc(UV_SENSOR_ADC_PIN, gSnap.uvRaw, gSnap.uvVoltageV, 1);
   gSnap.uvIndex = calibrateUvIndex(gSnap.uvVoltageV);
 
-  // 3. Wind Vane (ADC1)
-  readAveragedAdc(WIND_VANE_ADC_PIN, gSnap.windVaneRaw, gSnap.windVaneVoltageV);
+  // 3. Wind Vane (ADC1 — direct unfiltered reading)
+  readAveragedAdc(WIND_VANE_ADC_PIN, gSnap.windVaneRaw, gSnap.windVaneVoltageV, 1);
   gSnap.windDirectionDeg = calibrateWindVaneDegrees(gSnap.windVaneRaw, gSnap.windVaneVoltageV);
 
   // 4. 2S Battery Voltage Monitor (ADC1_CH0 / GPIO36)

@@ -333,7 +333,7 @@ export async function POST(req: NextRequest) {
     humidity: parseFiniteInRange(body.humidity, 0, 100),
     wind_direction: normalizedWindDir,
     wind_speed: parseFiniteInRange(body.wind_speed, 0, 100),
-    uv_index: parseFiniteInRange(body.uv_index, 0, 25),
+    uv_index: parseFiniteInRange(body.uv_index, 0, 100),
     latitude: parseFiniteInRange(body.latitude, -90, 90),
     longitude: parseFiniteInRange(body.longitude, -180, 180),
   };

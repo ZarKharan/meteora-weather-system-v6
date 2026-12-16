@@ -38,7 +38,6 @@ export default function ReportsPage() {
   const toIso = end ? new Date(`${end}T23:59:59.999`).toISOString() : undefined;
 
   const {
-    settings,
     loading,
     refreshing,
     error,
@@ -70,12 +69,7 @@ export default function ReportsPage() {
     const meanWindDir = degreesToCompass16(meanWindDirDeg);
 
     const calibratedUvValues = rows
-      .filter(
-        (r) =>
-          isFiniteNumber(r.uv_index) &&
-          (r.uv_calibrated === true ||
-            (r.uv_calibrated !== false && settings.uvCalibrated))
-      )
+      .filter((r) => isFiniteNumber(r.uv_index) && r.uv_calibrated !== false)
       .map((r) => r.uv_index);
     const avgUv = safeMean(calibratedUvValues);
 
@@ -87,7 +81,7 @@ export default function ReportsPage() {
       meanWindDir,
       avgUv,
     };
-  }, [rows, settings.uvCalibrated]);
+  }, [rows]);
 
   function buildReportText(): string {
     const dirText = stats.meanWindDir
@@ -430,10 +424,10 @@ export default function ReportsPage() {
                           </td>
                           <td>
                             {isFiniteNumber(r.uv_index) &&
-                            (r.uv_calibrated === true ||
-                              (r.uv_calibrated !== false &&
-                                settings.uvCalibrated))
+                            r.uv_calibrated !== false
                               ? r.uv_index.toFixed(1)
+                              : isFiniteNumber(r.uv_voltage)
+                              ? `${r.uv_voltage.toFixed(3)} V`
                               : "—"}
                           </td>
                           <td>

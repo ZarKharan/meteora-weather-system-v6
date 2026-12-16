@@ -678,18 +678,31 @@ export default function SensorInstrumentDeck({
                 </svg>
 
                 <div className="inst-dir-text">
-                  <strong className={!isOnline || !windInfo ? "m-na" : ""}>
+                  <strong
+                    className={
+                      !isOnline ||
+                      (!windInfo && !isFiniteNumber(latestData?.wind_vane_raw))
+                        ? "m-na"
+                        : ""
+                    }
+                  >
                     {!isOnline
                       ? "0°"
                       : windInfo
                       ? `${windInfo.code} · ${windInfo.normalizedDegrees.toFixed(0)}°`
+                      : isFiniteNumber(latestData?.wind_vane_raw)
+                      ? `ADC ${latestData.wind_vane_raw}`
                       : "—"}
                   </strong>
                   <small>
                     {!isOnline
                       ? "Alat sedang mati"
                       : windInfo
-                      ? windInfo.labelId
+                      ? isFiniteNumber(latestData?.wind_vane_raw)
+                        ? `${windInfo.labelId} · ADC ${latestData.wind_vane_raw}`
+                        : windInfo.labelId
+                      : isFiniteNumber(latestData?.wind_vane_raw)
+                      ? "Raw Wind Vane (langsung)"
                       : EMPTY_MESSAGES.sensorUnavailable}
                   </small>
                 </div>
@@ -731,11 +744,24 @@ export default function SensorInstrumentDeck({
 
           <div className="inst-uv-row">
             <div className="inst-uv-main">
-              <strong className={!isOnline || !uvCategory ? "m-na" : ""}>
+              <strong
+                className={
+                  !isOnline ||
+                  (!uvCategory &&
+                    !isFiniteNumber(latestData?.uv_voltage) &&
+                    !isFiniteNumber(latestData?.uv_raw))
+                    ? "m-na"
+                    : ""
+                }
+              >
                 {!isOnline
                   ? "0.0"
                   : uvCategory
                   ? uvCategory.index.toFixed(1)
+                  : isFiniteNumber(latestData?.uv_voltage)
+                  ? `${latestData.uv_voltage.toFixed(3)} V`
+                  : isFiniteNumber(latestData?.uv_raw)
+                  ? `ADC ${latestData.uv_raw}`
                   : "—"}
               </strong>
               <span>
@@ -745,6 +771,9 @@ export default function SensorInstrumentDeck({
                     : "V (Offline)"
                   : uvCategory
                   ? `${uvCategory.category} · ${uvCategory.labelId}`
+                  : isFiniteNumber(latestData?.uv_voltage) ||
+                    isFiniteNumber(latestData?.uv_raw)
+                  ? "Pembacaan Langsung GUVA-S12SD"
                   : EMPTY_MESSAGES.uvUncalibrated}
               </span>
             </div>

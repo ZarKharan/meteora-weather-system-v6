@@ -69,9 +69,7 @@ export default function HistoricalCharts({
           : null,
         wind_direction: isFiniteNumber(r.wind_direction) ? r.wind_direction : null,
         uv_index:
-          isFiniteNumber(r.uv_index) &&
-          (r.uv_calibrated === true ||
-            (r.uv_calibrated !== false && uvCalibratedGlobal))
+          isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
             ? r.uv_index
             : null,
         uv_voltage: isFiniteNumber(r.uv_voltage) ? r.uv_voltage : null,
