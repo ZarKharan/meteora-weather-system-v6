@@ -10,6 +10,7 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
+import { BatteryTileContent } from "@/components/BatteryIndicator";
 import {
   DEVICE_ONLINE_TIMEOUT_SEC,
   EMPTY_MESSAGES,
@@ -116,7 +117,11 @@ export default function DeviceStatus({
           <small>
             {status.online
               ? status.wifiConnected
-                ? "ESP32 melaporkan Wi-Fi aktif"
+                ? status.wifiSsid
+                  ? `SSID: ${status.wifiSsid}${
+                      status.wifiRssi !== null ? ` (${status.wifiRssi} dBm)` : ""
+                    }`
+                  : "ESP32 melaporkan Wi-Fi aktif"
                 : "Wi-Fi dilaporkan terputus"
               : EMPTY_MESSAGES.deviceOffline}
           </small>
@@ -138,29 +143,17 @@ export default function DeviceStatus({
           </small>
         </article>
 
-        <article className="m-status-tile">
+        <article className="m-status-tile m-status-tile-battery">
           <div className="m-status-tile-top">
             <span>Status Baterai</span>
             <Battery size={16} />
           </div>
-          <strong
-            className={
-              status.online && status.batteryAvailable ? "" : "text-muted"
-            }
-          >
-            {!status.online
-              ? "0.00 V (Offline)"
-              : status.batteryAvailable && status.batteryVoltage !== null
-              ? `${status.batteryVoltage.toFixed(2)} V`
-              : "Tidak Tersedia"}
-          </strong>
-          <small>
-            {status.batteryAvailable && status.batteryVoltage !== null
-              ? !status.online
-                ? `Riwayat terakhir: ${status.batteryVoltage.toFixed(2)} V · ${formatTimestamp(status.lastEventAt)}`
-                : "Tegangan baterai dari telemetry"
-              : EMPTY_MESSAGES.batteryUnavailable}
-          </small>
+          <BatteryTileContent
+            online={status.online}
+            batteryAvailable={status.batteryAvailable}
+            voltage={status.batteryVoltage}
+            lastTimestamp={status.lastEventAt}
+          />
         </article>
       </div>
 

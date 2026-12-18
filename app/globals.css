@@ -2959,3 +2959,537 @@ html[data-theme="dark"] .wf-moon {
   font-size: 10px;
   color: var(--m-text-muted);
 }
+
+/* Sidebar button style for Floating AI triggers */
+.m-nav-action-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Topbar Live Auto-Sync Pill */
+.m-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface-2);
+  color: var(--m-text-muted);
+}
+
+.m-live-pill.is-live {
+  background: rgba(20, 108, 67, 0.12);
+  border-color: rgba(20, 108, 67, 0.35);
+  color: #15803d;
+}
+
+html[data-theme="dark"] .m-live-pill.is-live {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #34d399;
+}
+
+.m-live-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+}
+
+.m-live-pill.is-live .m-live-pill-dot {
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+}
+
+/* Floating Bottom-Right AI Assistant Widget */
+.m-floating-ai-root {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.m-floating-ai-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, #146c43 0%, #0f8a5f 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(15, 118, 74, 0.38);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.m-floating-ai-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(15, 118, 74, 0.48);
+}
+
+.m-floating-ai-fab.is-open {
+  width: 48px;
+  padding: 0;
+}
+
+.m-floating-ai-panel {
+  width: min(430px, calc(100vw - 28px));
+  max-height: min(620px, calc(100vh - 104px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+  animation: mAiPop 0.18s ease-out;
+}
+
+@keyframes mAiPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.m-floating-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  background: var(--m-surface-2);
+  border-bottom: 1px solid var(--m-border);
+}
+
+.m-floating-ai-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-floating-ai-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #146c43 0%, #15966a 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.m-floating-ai-title strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--m-text);
+  line-height: 1.2;
+}
+
+.m-floating-ai-title small {
+  display: block;
+  font-size: 11px;
+  color: var(--m-text-muted);
+}
+
+.m-floating-ai-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  color: var(--m-text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.m-floating-ai-close:hover {
+  color: var(--m-text);
+}
+
+.m-floating-ai-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--m-surface-2);
+  border-bottom: 1px solid var(--m-border);
+}
+
+.m-floating-ai-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--m-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.m-floating-ai-tabs button.active {
+  background: var(--m-surface);
+  border-color: var(--m-border);
+  color: var(--m-text);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.m-floating-ai-body {
+  padding: 12px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.m-floating-ai-body .m-ai-messages,
+.m-floating-ai-body .v3-chat-scroll {
+  max-height: 270px;
+}
+
+@media (max-width: 650px) {
+  .m-floating-ai-root {
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+
+/* =====================================================
+ * Battery Visual UI (Topbar Pill, Status Tile & Instrument Deck)
+ * ===================================================== */
+.m-bat-graphic {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.m-bat-body {
+  position: relative;
+  border: 1.5px solid var(--m-border-strong);
+  border-radius: 4px;
+  padding: 2px;
+  background: var(--m-surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.m-bat-graphic.size-sm .m-bat-body {
+  width: 22px;
+  height: 12px;
+  border-radius: 3px;
+  padding: 1.5px;
+}
+
+.m-bat-graphic.size-md .m-bat-body {
+  width: 30px;
+  height: 16px;
+}
+
+.m-bat-graphic.size-lg .m-bat-body {
+  width: 60px;
+  height: 30px;
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.m-bat-cap {
+  background: var(--m-border-strong);
+  border-radius: 0 2px 2px 0;
+}
+
+.m-bat-graphic.size-sm .m-bat-cap {
+  width: 2px;
+  height: 6px;
+}
+
+.m-bat-graphic.size-md .m-bat-cap {
+  width: 3px;
+  height: 8px;
+}
+
+.m-bat-graphic.size-lg .m-bat-cap {
+  width: 5px;
+  height: 14px;
+}
+
+.m-bat-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.35s ease, background-color 0.25s ease;
+}
+
+.m-bat-graphic.tone-good .m-bat-fill,
+.m-bat-bar-fill.tone-good {
+  background: #16a34a;
+}
+
+.m-bat-graphic.tone-warn .m-bat-fill,
+.m-bat-bar-fill.tone-warn {
+  background: #d97706;
+}
+
+.m-bat-graphic.tone-critical .m-bat-fill,
+.m-bat-bar-fill.tone-critical {
+  background: #dc2626;
+}
+
+.m-bat-graphic.tone-usb .m-bat-fill,
+.m-bat-bar-fill.tone-usb {
+  background: #2563eb;
+}
+
+.m-bat-graphic.tone-offline .m-bat-fill,
+.m-bat-graphic.tone-empty .m-bat-fill,
+.m-bat-bar-fill.tone-offline,
+.m-bat-bar-fill.tone-empty {
+  background: #94a3b8;
+}
+
+.m-bat-grid {
+  position: absolute;
+  inset: 3px;
+  display: flex;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.m-bat-grid i {
+  width: 1px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.m-bat-tile-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-bat-tile-val-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.m-bat-tile-val-row strong.text-crit {
+  color: #dc2626;
+}
+
+.m-bat-bar-track,
+.m-bat-scale-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--m-border);
+  overflow: hidden;
+}
+
+.m-bat-scale-track {
+  height: 10px;
+  overflow: visible;
+}
+
+.m-bat-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.m-bat-threshold-pin {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 16px;
+  background: #dc2626;
+  border-radius: 2px;
+}
+
+.m-bat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.m-bat-chip.tone-good {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.m-bat-chip.tone-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.m-bat-chip.tone-critical {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.m-bat-chip.tone-usb {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.m-bat-chip.tone-offline,
+.m-bat-chip.tone-empty {
+  background: var(--m-surface);
+  border-color: var(--m-border);
+  color: var(--m-text-muted);
+}
+
+html[data-theme="dark"] .m-bat-chip.tone-good {
+  background: rgba(22, 163, 74, 0.18);
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .m-bat-chip.tone-warn {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .m-bat-chip.tone-critical {
+  background: rgba(220, 38, 38, 0.22);
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .m-bat-chip.tone-usb {
+  background: rgba(37, 99, 235, 0.22);
+  color: #93c5fd;
+}
+
+/* Topbar Battery Pill */
+.m-bat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface-2);
+  color: var(--m-text);
+}
+
+.m-bat-pill.tone-critical {
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #dc2626;
+}
+
+.m-bat-pill.tone-offline,
+.m-bat-pill.tone-empty {
+  color: var(--m-text-muted);
+}
+
+.m-bat-pill-ico {
+  opacity: 0.78;
+}
+
+/* Instrument Deck Battery Module */
+.inst-module-battery {
+  margin-top: 12px;
+}
+
+.inst-badge-icon.icon-bat {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+html[data-theme="dark"] .inst-badge-icon.icon-bat {
+  background: rgba(22, 163, 74, 0.18);
+  color: #6ee7b7;
+}
+
+.m-bat-deck-body {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.1fr) minmax(240px, 1.6fr) minmax(150px, 0.9fr);
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0 8px;
+}
+
+.m-bat-deck-readout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.m-bat-deck-readout strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--m-text);
+}
+
+.m-bat-deck-readout span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--m-text-muted);
+  margin-top: 2px;
+}
+
+.m-bat-deck-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-bat-scale-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--m-text-muted);
+}
+
+.m-bat-deck-spark {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.m-bat-deck-spark small {
+  font-size: 11px;
+  color: var(--m-text-muted);
+}
+
+@media (max-width: 900px) {
+  .m-bat-deck-body {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}

@@ -47,6 +47,8 @@ create table if not exists public.meteora_telemetry (
   device_id text not null default 'METEORA-001',
   event_type text not null default 'data' check (event_type in ('heartbeat', 'data')),
   wifi_connected boolean not null default false,
+  wifi_ssid text,
+  wifi_rssi integer,
   device_on boolean not null default true,
   temperature double precision,
   humidity double precision,
@@ -79,6 +81,8 @@ alter table public.meteora_telemetry add column if not exists anemometer_frequen
 alter table public.meteora_telemetry add column if not exists gps_fix boolean;
 alter table public.meteora_telemetry add column if not exists satellites integer;
 alter table public.meteora_telemetry add column if not exists battery_voltage double precision;
+alter table public.meteora_telemetry add column if not exists wifi_ssid text;
+alter table public.meteora_telemetry add column if not exists wifi_rssi integer;
 
 -- Legacy columns (e.g. oxygen) are intentionally retained if present; dashboard does not use them.
 

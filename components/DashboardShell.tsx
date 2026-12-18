@@ -25,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import { BatteryTopbarPill } from "@/components/BatteryIndicator";
+import FloatingAIAssistant, {
+  dispatchOpenFloatingAi,
+} from "@/components/FloatingAIAssistant";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import type { DeviceStatusInfo } from "@/lib/telemetry/types";
 import { DEFAULT_DEVICE_ID } from "@/lib/telemetry/constants";
@@ -34,6 +38,7 @@ interface DashboardShellProps {
   subtitle: string;
   actions?: ReactNode;
   deviceStatus?: DeviceStatusInfo;
+  aiTelemetryContext?: string;
   children: ReactNode;
 }
 
@@ -42,6 +47,7 @@ export default function DashboardShell({
   subtitle,
   actions,
   deviceStatus,
+  aiTelemetryContext,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -138,22 +144,28 @@ export default function DashboardShell({
           </Link>
 
           <span className="m-nav-group">AI & ANALITIK</span>
-          <Link
-            href="/dashboard#data-assistant"
-            className="m-nav-link"
-            onClick={() => setMobileOpen(false)}
+          <button
+            type="button"
+            className="m-nav-link m-nav-action-btn"
+            onClick={() => {
+              setMobileOpen(false);
+              dispatchOpenFloatingAi("data");
+            }}
           >
             <Database size={17} />
             <span>AI Data Assistant</span>
-          </Link>
-          <Link
-            href="/dashboard#gemini-chat"
-            className="m-nav-link"
-            onClick={() => setMobileOpen(false)}
+          </button>
+          <button
+            type="button"
+            className="m-nav-link m-nav-action-btn"
+            onClick={() => {
+              setMobileOpen(false);
+              dispatchOpenFloatingAi("gemini");
+            }}
           >
             <Bot size={17} />
             <span>Gemini Live Chat</span>
-          </Link>
+          </button>
           <Link
             href="/dashboard/reports"
             className={`m-nav-link ${pathname === "/dashboard/reports" ? "active" : ""}`}
@@ -270,6 +282,22 @@ export default function DashboardShell({
           </div>
 
           <div className="m-topbar-actions">
+            {deviceStatus && (
+              <>
+                <BatteryTopbarPill
+                  online={online}
+                  batteryAvailable={deviceStatus.batteryAvailable}
+                  voltage={deviceStatus.batteryVoltage}
+                />
+                <span
+                  className={`m-live-pill ${online ? "is-live" : "is-offline"}`}
+                  title="Sinkronisasi otomatis Supabase Realtime"
+                >
+                  <i className="m-live-pill-dot" />
+                  <span>{online ? "Live" : "Offline"}</span>
+                </span>
+              </>
+            )}
             {actions}
             <ThemeToggle />
           </div>
@@ -277,6 +305,11 @@ export default function DashboardShell({
 
         <main className="m-content">{children}</main>
       </div>
+
+      <FloatingAIAssistant
+        deviceId={deviceId}
+        telemetryContext={aiTelemetryContext}
+      />
     </div>
   );
 }

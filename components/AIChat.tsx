@@ -9,6 +9,8 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { createBrowserSupabase } from "@/lib/supabase/client";
+import { DEFAULT_DEVICE_ID } from "@/lib/telemetry/constants";
 
 type Message = {
   role: "user" | "assistant";
@@ -24,15 +26,22 @@ interface ModelOption {
 }
 
 interface AIChatProps {
+  deviceId?: string;
   telemetryContext?: string;
 }
 
 const DEFAULT_MODELS: ModelOption[] = [
   {
     id: "gemini-3-flash-preview",
-    label: "Gemini 3 Flash Preview (Rekomendasi)",
+    label: "Gemini 3 Flash Preview + Prediksi Telemetry",
     tier: "utama",
-    description: "Model Gemini 3 Flash terbaru.",
+    description: "Model Gemini 3 Flash terbaru dengan konteks prediksi Supabase.",
+  },
+  {
+    id: "meteora-predictor-v1",
+    label: "METEORA Predictive AI (Prediksi Cuaca Lokal)",
+    tier: "utama",
+    description: "Prediksi hujan, suhu 3 jam, & baterai langsung dari Supabase.",
   },
   {
     id: "gemini-3.1-pro-preview",
@@ -54,20 +63,53 @@ const DEFAULT_MODELS: ModelOption[] = [
   },
 ];
 
-export default function AIChat({ telemetryContext }: AIChatProps) {
+const PREDICTIVE_PROMPTS = [
+  "Berdasarkan data sekarang, hujan berapa jam lagi datang?",
+  "Prediksi kondisi cuaca & suhu 3 jam ke depan",
+  "Berapa lama lagi baterai perangkat bertahan?",
+  "Analisis tren angin, UV, dan kenyamanan udara saat ini",
+];
+
+const CHAT_SESSION_KEY = "meteora-gemini-chat-history-v1";
+const INITIAL_GEMINI_MESSAGES: Message[] = [
+  {
+    role: "assistant",
+    content:
+      "Halo. Saya Live Chat AI METEORA (terhubung langsung ke telemetry & tren Supabase). Anda bisa memilih model Gemini atau METEORA Predictive AI untuk memprediksi potensi hujan, cuaca 3 jam ke depan, atau sisa daya baterai.",
+  },
+];
+
+export default function AIChat({ deviceId = DEFAULT_DEVICE_ID, telemetryContext }: AIChatProps) {
   const [models, setModels] = useState<ModelOption[]>(DEFAULT_MODELS);
   const [selectedModel, setSelectedModel] = useState("gemini-3-flash-preview");
   const [includeContext, setIncludeContext] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "Halo. Saya Gemini Live Chat untuk bantuan teknis METEORA (hardware ESP32, kalibrasi sensor, dan analisis umum). Pilih model di atas untuk memulai.",
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(INITIAL_GEMINI_MESSAGES);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(CHAT_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Message[];
+        if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        CHAT_SESSION_KEY,
+        JSON.stringify(messages.slice(-24))
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [messages]);
 
   useEffect(() => {
     let alive = true;
@@ -90,9 +132,8 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
     };
   }, []);
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
+  async function sendQuestion(rawText: string) {
+    const text = rawText.trim();
     if (!text || busy) return;
 
     const next: Message[] = [...messages, { role: "user", content: text }];
@@ -101,11 +142,28 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
     setBusy(true);
 
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (includeContext || selectedModel === "meteora-predictor-v1") {
+        try {
+          const {
+            data: { session },
+          } = await createBrowserSupabase().auth.getSession();
+          if (session?.access_token) {
+            headers.Authorization = `Bearer ${session.access_token}`;
+          }
+        } catch {
+          // proceed with passed telemetryContext if browser session lookup fails
+        }
+      }
+
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           model: selectedModel,
+          device_id: deviceId,
           messages: next.slice(-10).map((m) => ({
             role: m.role,
             content: m.content,
@@ -115,7 +173,7 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Layanan Gemini belum dapat dihubungi.");
+        throw new Error(data.error || "Layanan AI belum dapat dihubungi.");
       }
       setMessages((old) => [
         ...old,
@@ -133,12 +191,17 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
           content:
             err instanceof Error
               ? err.message
-              : "Terjadi kesalahan saat menghubungi Gemini Live Chat.",
+              : "Terjadi kesalahan saat menghubungi Live Chat AI.",
         },
       ]);
     } finally {
       setBusy(false);
     }
+  }
+
+  function send(e: FormEvent) {
+    e.preventDefault();
+    void sendQuestion(input);
   }
 
   async function copyReply(idx: number, text: string) {
@@ -175,8 +238,22 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
             checked={includeContext}
             onChange={(e) => setIncludeContext(e.target.checked)}
           />
-          <span>Sertakan konteks telemetry aktual</span>
+          <span>Sertakan data & prediksi Supabase</span>
         </label>
+      </div>
+
+      <div className="v3-chip-row">
+        {PREDICTIVE_PROMPTS.map((q) => (
+          <button
+            key={q}
+            type="button"
+            className="v3-quick-chip"
+            disabled={busy}
+            onClick={() => void sendQuestion(q)}
+          >
+            {q}
+          </button>
+        ))}
       </div>
 
       <div className="m-ai-messages v3-chat-scroll">
