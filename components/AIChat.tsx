@@ -54,6 +54,15 @@ const DEFAULT_MODELS: ModelOption[] = [
   },
 ];
 
+const CHAT_SESSION_KEY = "meteora-gemini-chat-history-v1";
+const INITIAL_GEMINI_MESSAGES: Message[] = [
+  {
+    role: "assistant",
+    content:
+      "Halo. Saya Gemini Live Chat untuk bantuan teknis METEORA (hardware ESP32, kalibrasi sensor, dan analisis umum). Pilih model di atas untuk memulai.",
+  },
+];
+
 export default function AIChat({ telemetryContext }: AIChatProps) {
   const [models, setModels] = useState<ModelOption[]>(DEFAULT_MODELS);
   const [selectedModel, setSelectedModel] = useState("gemini-3-flash-preview");
@@ -61,13 +70,30 @@ export default function AIChat({ telemetryContext }: AIChatProps) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "Halo. Saya Gemini Live Chat untuk bantuan teknis METEORA (hardware ESP32, kalibrasi sensor, dan analisis umum). Pilih model di atas untuk memulai.",
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(INITIAL_GEMINI_MESSAGES);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(CHAT_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Message[];
+        if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        CHAT_SESSION_KEY,
+        JSON.stringify(messages.slice(-24))
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [messages]);
 
   useEffect(() => {
     let alive = true;

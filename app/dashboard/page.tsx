@@ -4,12 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
-  Bot,
-  Database,
   Download,
   Gauge,
   MapPin,
-  RefreshCw,
   Sun,
   Wind,
 } from "lucide-react";
@@ -17,10 +14,8 @@ import DashboardShell from "@/components/DashboardShell";
 import DeviceStatus from "@/components/DeviceStatus";
 import SensorInstrumentDeck from "@/components/SensorInstrumentDeck";
 import WeatherForecast from "@/components/WeatherForecast";
-import DataAssistant from "@/components/DataAssistant";
 import WindCompass from "@/components/WindCompass";
 import HistoricalCharts from "@/components/HistoricalCharts";
-import AIChat from "@/components/AIChat";
 import BMKGReference from "@/components/BMKGReference";
 import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
 import type { TimeRangeKey } from "@/lib/telemetry/types";
@@ -61,7 +56,6 @@ export default function DashboardPage() {
   const {
     settings,
     loading,
-    refreshing,
     error,
     lastFetchAt,
     latestData,
@@ -69,7 +63,6 @@ export default function DashboardPage() {
     deviceStatus,
     gpsPosition,
     realtimeConnected,
-    refresh,
   } = useTelemetry({
     range,
     fromIso,
@@ -289,30 +282,17 @@ export default function DashboardPage() {
       title="Dashboard Pemantauan Lingkungan"
       subtitle={`Stasiun Cuaca Portabel AIoT · ${deviceStatus.deviceId} · Sumber: Supabase Telemetry`}
       deviceStatus={deviceStatus}
+      aiTelemetryContext={aiTelemetryContext}
       actions={
-        <>
-          <button
-            type="button"
-            className="m-btn m-btn-secondary"
-            onClick={() => void refresh()}
-            disabled={loading || refreshing}
-          >
-            <RefreshCw
-              size={14}
-              className={loading || refreshing ? "spin" : ""}
-            />
-            <span>{loading || refreshing ? "Memuat…" : "Segarkan"}</span>
-          </button>
-          <button
-            type="button"
-            className="m-btn m-btn-primary"
-            onClick={handleExportCsv}
-            disabled={rows.length === 0}
-          >
-            <Download size={14} />
-            <span>Ekspor CSV</span>
-          </button>
-        </>
+        <button
+          type="button"
+          className="m-btn m-btn-primary"
+          onClick={handleExportCsv}
+          disabled={rows.length === 0}
+        >
+          <Download size={14} />
+          <span>Ekspor CSV</span>
+        </button>
       }
     >
       {/* 1. Device Status & Sensor Health */}
@@ -692,39 +672,6 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
-
-      {/* 8. Two Separate AI Services: AI Data Assistant (No API Key) & Gemini Live Chat */}
-      <div className="m-two-col">
-        <section className="m-panel" id="data-assistant">
-          <div className="m-panel-head">
-            <div>
-              <span className="wf-kicker">TANPA GEMINI API KEY · SUPABASE GROUNDED</span>
-              <h2>AI Data Assistant METEORA</h2>
-              <p>
-                Analisis langsung data sensor dari database Supabase dengan
-                jejak sumber, jumlah record, dan periode analisis.
-              </p>
-            </div>
-            <Database size={18} />
-          </div>
-          <DataAssistant deviceId={deviceStatus.deviceId} />
-        </section>
-
-        <section className="m-panel" id="gemini-chat">
-          <div className="m-panel-head">
-            <div>
-              <span className="wf-kicker">GEMINI API · PILIHAN MODEL TERVERIFIKASI</span>
-              <h2>Gemini Live Chat</h2>
-              <p>
-                Asisten teknis umum untuk kalibrasi sensor, firmware ESP32, dan
-                interpretasi cuaca dengan pemilih model Gemini.
-              </p>
-            </div>
-            <Bot size={18} />
-          </div>
-          <AIChat telemetryContext={aiTelemetryContext} />
-        </section>
-      </div>
 
       <footer className="dash-footer">
         METEORA AIoT Weather Station · Data telemetry bersumber dari Supabase

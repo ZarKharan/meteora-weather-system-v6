@@ -8,7 +8,6 @@ import {
   Cpu,
   Info,
   RadioTower,
-  RefreshCw,
   Satellite,
   Thermometer,
   Wind,
@@ -68,7 +67,7 @@ const SENSORS = [
 
 export default function EquipmentPage() {
   const [selected, setSelected] = useState(0);
-  const { loading, refreshing, error, lastFetchAt, deviceStatus, refresh } =
+  const { loading, error, lastFetchAt, deviceStatus } =
     useTelemetry({
       range: "24h",
       limit: 20,
@@ -84,20 +83,6 @@ export default function EquipmentPage() {
       title="Perangkat & Hardware"
       subtitle="Status aktual ESP32, ketersediaan sensor, spesifikasi komponen, dan Web Serial Debug."
       deviceStatus={deviceStatus}
-      actions={
-        <button
-          type="button"
-          className="m-btn m-btn-secondary"
-          onClick={() => void refresh()}
-          disabled={loading || refreshing}
-        >
-          <RefreshCw
-            size={14}
-            className={loading || refreshing ? "spin" : ""}
-          />
-          <span>{loading || refreshing ? "Memuat…" : "Segarkan"}</span>
-        </button>
-      }
     >
       <DeviceStatus
         status={deviceStatus}

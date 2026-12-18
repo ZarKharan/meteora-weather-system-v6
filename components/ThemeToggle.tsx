@@ -1,4 +1,38 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
-export default function ThemeToggle(){const [dark,setDark]=useState(false);useEffect(()=>{const saved=localStorage.getItem("meteora-theme");const next=saved? saved==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;setDark(next);document.documentElement.dataset.theme=next?"dark":"light";},[]);function toggle(){const next=!dark;setDark(next);document.documentElement.dataset.theme=next?"dark":"light";localStorage.setItem("meteora-theme",next?"dark":"light");}return <button className="theme-toggle" onClick={toggle} aria-label={dark?"Aktifkan mode terang":"Aktifkan mode gelap"}>{dark?<Sun size={16}/>:<Moon size={16}/>}<span>{dark?"Mode terang":"Mode gelap"}</span></button>}
+
+import { useEffect } from "react";
+
+/**
+ * Automatically synchronizes METEORA's light/dark theme with the user's OS/browser preference
+ * (`prefers-color-scheme: dark`) in real time, without requiring a manual theme toggle button.
+ */
+export default function ThemeToggle() {
+  useEffect(() => {
+    try {
+      localStorage.removeItem("meteora-theme");
+    } catch {
+      // ignore storage errors
+    }
+
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = (isDark: boolean) => {
+      document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    };
+
+    applyTheme(media.matches);
+
+    const onChange = (event: MediaQueryListEvent) => {
+      applyTheme(event.matches);
+    };
+
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    }
+
+    media.addListener(onChange);
+    return () => media.removeListener(onChange);
+  }, []);
+
+  return null;
+}

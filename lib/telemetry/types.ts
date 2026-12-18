@@ -5,6 +5,8 @@ export interface TelemetryRow {
   device_id: string;
   event_type: TelemetryEventType;
   wifi_connected: boolean;
+  wifi_ssid?: string | null;
+  wifi_rssi?: number | null;
   device_on: boolean;
   temperature: number | null;
   humidity: number | null;
@@ -76,6 +78,8 @@ export interface DeviceStatusInfo {
   hasAnyTelemetry: boolean;
   online: boolean;
   wifiConnected: boolean;
+  wifiSsid: string | null;
+  wifiRssi: number | null;
   receivingData: boolean;
   lastHeartbeatAt: string | null;
   lastDataAt: string | null;
