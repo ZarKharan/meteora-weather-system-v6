@@ -354,19 +354,19 @@ export default function SensorInstrumentDeck({
       <div className="inst-section-bar">
         <div>
           <div className="inst-title-row">
-            <h2>Instrumen Sensor Aktual</h2>
+            <h2>Sensor Live</h2>
             {!isOnline ? (
-              <span className="m-offline-tag">OFFLINE · RESET KE 0</span>
+              <span className="m-offline-tag">OFFLINE</span>
             ) : (
               <span className="inst-live-chip">
                 <Radio size={12} />
-                {realtimeConnected ? "Realtime Push Aktif" : "Live Sync"}
+                {realtimeConnected ? "Realtime" : "Live"}
               </span>
             )}
           </div>
           <p className="inst-subtitle">
             {latestData?.created_at
-              ? `Pembaruan telemetry terakhir: ${formatTimestamp(latestData.created_at)}`
+              ? `Update: ${formatTimestamp(latestData.created_at)}`
               : EMPTY_MESSAGES.noTelemetry}
           </p>
         </div>
@@ -399,8 +399,8 @@ export default function SensorInstrumentDeck({
                 <Thermometer size={15} />
               </span>
               <div>
-                <h3>Atmosfer Udara · SHT31</h3>
-                <small>Sensor I²C Suhu & Kelembapan Relatif</small>
+                <h3>Suhu & Kelembapan</h3>
+                <small>SHT31</small>
               </div>
             </div>
             <a href="#historis" className="inst-jump">
@@ -549,8 +549,8 @@ export default function SensorInstrumentDeck({
                 <Wind size={15} />
               </span>
               <div>
-                <h3>Dinamika Angin · Anemometer & Vane</h3>
-                <small>Kecepatan Pulsa & Arah Kompas 16-Titik</small>
+                <h3>Angin</h3>
+                <small>Anemometer & Wind Vane</small>
               </div>
             </div>
             <div className="inst-head-right">
@@ -733,8 +733,8 @@ export default function SensorInstrumentDeck({
                 <Sun size={15} />
               </span>
               <div>
-                <h3>Radiometer Ultraviolet · GUVA-S12SD</h3>
-                <small>Spektrum UV Index WHO & Tegangan Analog ADC</small>
+                <h3>Radiasi UV</h3>
+                <small>GUVA-S12SD</small>
               </div>
             </div>
             <a href="#uv" className="inst-jump">
@@ -842,8 +842,8 @@ export default function SensorInstrumentDeck({
                 <Satellite size={15} />
               </span>
               <div>
-                <h3>Receiver GNSS / GPS · u-blox NEO</h3>
-                <small>Koordinat Geospasial & Status Lock Satelit</small>
+                <h3>Lokasi GPS</h3>
+                <small>u-blox NEO</small>
               </div>
             </div>
             <a href="#gps" className="inst-jump">

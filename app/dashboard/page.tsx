@@ -279,8 +279,8 @@ export default function DashboardPage() {
 
   return (
     <DashboardShell
-      title="Dashboard Pemantauan Lingkungan"
-      subtitle={`Stasiun Cuaca Portabel AIoT · ${deviceStatus.deviceId} · Sumber: Supabase Telemetry`}
+      title="Dashboard"
+      subtitle={`Stasiun Cuaca AIoT · ${deviceStatus.deviceId}`}
       deviceStatus={deviceStatus}
       aiTelemetryContext={aiTelemetryContext}
       actions={
@@ -332,8 +332,8 @@ export default function DashboardPage() {
         <section className="m-panel" id="angin">
           <div className="m-panel-head">
             <div>
-              <h2>Analisis Arah & Kecepatan Angin</h2>
-              <p>Wind Vane (kompas 16 arah) & Cup Anemometer</p>
+              <h2>Angin</h2>
+              <p>Wind Vane & Cup Anemometer</p>
             </div>
             <Wind size={18} />
           </div>
@@ -382,8 +382,8 @@ export default function DashboardPage() {
         <section className="m-panel" id="uv">
           <div className="m-panel-head">
             <div>
-              <h2>Monitoring Radiasi UV (GUVA-S12SD)</h2>
-              <p>Pembacaan UV Index, kategori risiko, dan sinyal analog ADC</p>
+              <h2>Radiasi UV</h2>
+              <p>GUVA-S12SD · Indeks WHO</p>
             </div>
             <Sun size={18} />
           </div>
@@ -492,11 +492,8 @@ export default function DashboardPage() {
       <section className="m-panel" id="gps">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
-            <h2>Pemetaan Geospasial (GPS Perangkat)</h2>
-            <p>
-              Koordinat aktual dari modul u-blox NEO-M8N / NEO-M10 pada stasiun
-              METEORA.
-            </p>
+              <h2>Lokasi GPS</h2>
+              <p>u-blox NEO-M8N</p>
           </div>
           <Link href="/dashboard/maps" className="m-btn m-btn-secondary">
             <MapPin size={14} /> Buka Pemetaan Manual
@@ -529,11 +526,8 @@ export default function DashboardPage() {
         <section className="m-panel" id="klasifikasi">
           <div className="m-panel-head">
             <div>
-              <h2>Rule-based Weather Classification</h2>
-              <p>
-                Klasifikasi kondisi cuaca berbasis ambang parameter sensor
-                aktual (bukan model ML terlatih).
-              </p>
+              <h2>Kondisi Cuaca</h2>
+              <p>Klasifikasi berbasis data sensor aktual</p>
             </div>
             <Gauge size={18} />
           </div>
@@ -585,11 +579,8 @@ export default function DashboardPage() {
       <section className="m-panel">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
-            <h2>Tabel Rekaman Telemetry</h2>
-            <p>
-              Menampilkan maksimal 50 rekaman terbaru dari {rows.length} data
-              pada rentang terpilih.
-            </p>
+            <h2>Riwayat Telemetry</h2>
+            <p>50 data terbaru · {rows.length} total</p>
           </div>
           <button
             type="button"
