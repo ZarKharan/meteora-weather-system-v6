@@ -17,8 +17,14 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
- title: "METEORA — Stasiun Cuaca Portabel AIoT",
- description: "Stasiun Cuaca Portabel Berbasis AIoT untuk monitoring suhu udara, arah dan kecepatan angin, radiasi UV, klasifikasi cuaca berbasis Machine Learning, dan visualisasi geospasial.",
+  title: "METEORA — Stasiun Cuaca Portabel AIoT",
+  description:
+    "Stasiun Cuaca Portabel Berbasis AIoT untuk monitoring suhu udara, arah dan kecepatan angin, radiasi UV, klasifikasi cuaca berbasis Machine Learning, dan visualisasi geospasial.",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 export default function RootLayout({children}:{children:React.ReactNode}) {
   return (
