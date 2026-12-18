@@ -576,15 +576,14 @@ export default function SensorInstrumentDeck({
                     disabled={!isOnline || liveHum === null}
                   />
                   <div className="pro-visual-copy">
-                    <div className="pro-metric-num">
+                    <div className="pro-metric-num pro-metric-hum">
                       <strong className={!isOnline || liveHum === null ? "m-na" : ""}>
                         {!isOnline
-                          ? "0"
+                          ? "0%"
                           : liveHum !== null
-                          ? liveHum.toFixed(0)
+                          ? `${liveHum.toFixed(0)}%`
                           : "—"}
                       </strong>
-                      <span>%RH</span>
                     </div>
                     <span className="pro-metric-pill">
                       {!isOnline
@@ -966,26 +965,41 @@ export default function SensorInstrumentDeck({
           </div>
 
           <div className="inst-gps-body">
-            <div className="inst-gps-coords">
-              <div>
-                <span>LATITUDE</span>
-                <strong className={!isOnline || !gpsPosition ? "m-na" : ""}>
-                  {!isOnline
-                    ? "0.000000"
-                    : gpsPosition
-                    ? gpsPosition.latitude.toFixed(6)
-                    : "—"}
-                </strong>
-              </div>
-              <div>
-                <span>LONGITUDE</span>
-                <strong className={!isOnline || !gpsPosition ? "m-na" : ""}>
-                  {!isOnline
-                    ? "0.000000"
-                    : gpsPosition
-                    ? gpsPosition.longitude.toFixed(6)
-                    : "—"}
-                </strong>
+            <div className="inst-gps-place-block">
+              <span className="inst-gps-place-label">LOKASI TERDETEKSI</span>
+              <strong
+                className={`inst-gps-place-hero ${!isOnline || !gpsPosition ? "m-na" : ""}`}
+                title={geoPlace?.fullName || ""}
+              >
+                {!isOnline
+                  ? "Perangkat Offline"
+                  : geoPlace
+                  ? geoPlace.shortName
+                  : gpsPosition
+                  ? "Memuat nama lokasi…"
+                  : "Menunggu GPS Fix"}
+              </strong>
+              <div className="inst-gps-coords-mini">
+                <span>
+                  Lat:{" "}
+                  <b>
+                    {!isOnline
+                      ? "0.00000"
+                      : gpsPosition
+                      ? gpsPosition.latitude.toFixed(5)
+                      : "—"}
+                  </b>
+                </span>
+                <span>
+                  Lng:{" "}
+                  <b>
+                    {!isOnline
+                      ? "0.00000"
+                      : gpsPosition
+                      ? gpsPosition.longitude.toFixed(5)
+                      : "—"}
+                  </b>
+                </span>
               </div>
             </div>
 

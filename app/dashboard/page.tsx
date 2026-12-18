@@ -1,15 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
+  ChevronLeft,
+  ChevronRight,
   Cloud,
   CloudLightning,
   CloudMoon,
   CloudRain,
   CloudSun,
   Download,
+  Droplets,
   Gauge,
   MapPin,
   Moon,
@@ -93,6 +96,8 @@ export default function DashboardPage() {
   const [range, setRange] = useState<TimeRangeKey>("24h");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [historyView, setHistoryView] = useState<"cards" | "table">("cards");
+  const historyStripRef = useRef<HTMLDivElement | null>(null);
 
   const fromIso = useMemo(() => {
     if (range !== "custom" || !customFrom) return undefined;
@@ -637,26 +642,144 @@ export default function DashboardPage() {
         <BMKGReference />
       </div>
 
-      {/* 7. Telemetry Table */}
+      {/* 7. Telemetry History (MSN Weather-style Scrollable Cards + Table Toggle) */}
       <section className="m-panel">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
             <h2>Riwayat Telemetry</h2>
             <p>50 data terbaru · {rows.length} total</p>
           </div>
-          <button
-            type="button"
-            className="m-btn m-btn-secondary"
-            onClick={handleExportCsv}
-            disabled={rows.length === 0}
-          >
-            <Download size={14} /> Ekspor CSV ({rows.length})
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div className="m-segmented" role="group" aria-label="Mode riwayat telemetry">
+              <button
+                type="button"
+                className={historyView === "cards" ? "active" : ""}
+                onClick={() => setHistoryView("cards")}
+              >
+                Kartu
+              </button>
+              <button
+                type="button"
+                className={historyView === "table" ? "active" : ""}
+                onClick={() => setHistoryView("table")}
+              >
+                Tabel
+              </button>
+            </div>
+            <button
+              type="button"
+              className="m-btn m-btn-secondary"
+              onClick={handleExportCsv}
+              disabled={rows.length === 0}
+            >
+              <Download size={14} /> Ekspor CSV
+            </button>
+          </div>
         </div>
 
         {rows.length === 0 ? (
           <div className="m-empty-box">
             <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
+          </div>
+        ) : historyView === "cards" ? (
+          <div className="msn-strip-wrap">
+            <button
+              type="button"
+              className="msn-nav-btn left"
+              aria-label="Geser kiri"
+              onClick={() =>
+                historyStripRef.current?.scrollBy({ left: -280, behavior: "smooth" })
+              }
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <div className="msn-strip" ref={historyStripRef}>
+              {[...rows]
+                .reverse()
+                .slice(0, 30)
+                .map((r) => {
+                  const dir = degreesToCompass16(r.wind_direction);
+                  const d = new Date(r.created_at);
+                  const wibH = Number.isFinite(d.getTime())
+                    ? (d.getUTCHours() + 7) % 24
+                    : 12;
+                  const isNight = wibH < 6 || wibH >= 18;
+                  const hum = isFiniteNumber(r.humidity) ? r.humidity : null;
+                  const ws = isFiniteNumber(r.wind_speed) ? r.wind_speed : null;
+                  const uv =
+                    isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
+                      ? r.uv_index
+                      : null;
+
+                  let condLabel = "Berawan";
+                  let iconNode = isNight ? (
+                    <CloudMoon size={28} className="msn-ico-partly" />
+                  ) : (
+                    <CloudSun size={28} className="msn-ico-partly" />
+                  );
+                  if (ws !== null && ws >= 8) {
+                    condLabel = "Berangin";
+                    iconNode = <CloudLightning size={28} className="msn-ico-storm" />;
+                  } else if (hum !== null && hum >= 85) {
+                    condLabel = "Lembap / Hujan";
+                    iconNode = <CloudRain size={28} className="msn-ico-rain" />;
+                  } else if (!isNight && uv !== null && uv >= 5) {
+                    condLabel = "Cerah";
+                    iconNode = <Sun size={28} className="msn-ico-sun" />;
+                  } else if (hum !== null && hum >= 75) {
+                    condLabel = "Berawan";
+                    iconNode = <Cloud size={28} className="msn-ico-cloud" />;
+                  } else if (isNight) {
+                    condLabel = "Malam Cerah";
+                    iconNode = <Moon size={28} className="msn-ico-partly" />;
+                  }
+
+                  return (
+                    <article key={r.id} className="msn-card">
+                      <span className="msn-time">
+                        {formatTimestamp(r.created_at, false)}
+                      </span>
+                      <div className="msn-ico-wrap">{iconNode}</div>
+                      <strong className="msn-temp">
+                        {isFiniteNumber(r.temperature)
+                          ? `${r.temperature.toFixed(1)}°`
+                          : "—"}
+                      </strong>
+                      <span className="msn-cond">{condLabel}</span>
+
+                      <div className="msn-meta-rows">
+                        <div>
+                          <Droplets size={12} />
+                          <span>{hum !== null ? `${hum.toFixed(0)}%` : "—"}</span>
+                        </div>
+                        <div>
+                          <Wind size={12} />
+                          <span>
+                            {ws !== null ? `${ws.toFixed(1)} m/s` : "—"}
+                            {dir ? ` ${dir.code}` : ""}
+                          </span>
+                        </div>
+                        <div>
+                          <Sun size={12} />
+                          <span>{uv !== null ? `UV ${uv.toFixed(1)}` : "UV —"}</span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+            </div>
+
+            <button
+              type="button"
+              className="msn-nav-btn right"
+              aria-label="Geser kanan"
+              onClick={() =>
+                historyStripRef.current?.scrollBy({ left: 280, behavior: "smooth" })
+              }
+            >
+              <ChevronRight size={18} />
+            </button>
           </div>
         ) : (
           <div className="history-table-wrap">

@@ -4148,3 +4148,334 @@ html[data-theme="dark"] .m-live-pill.is-live {
 .m3d-float-chip {
   animation: m3dChipFloat 3.8s ease-in-out infinite;
 }
+
+/* ==========================================================================
+   Revisions: Login Input Fix, Smooth Sliding Sidebar, GPS Hero, MSN Cards,
+   and Larger Interactive 3D METEORA Tripod Station
+   ========================================================================== */
+
+/* 6. Fix Login Username & Password Invisible Text Bug */
+.v3-login-card .login-input {
+  background: rgba(15, 25, 38, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #f8fafc !important;
+}
+
+.v3-login-card .login-input:focus-within {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2) !important;
+}
+
+.v3-login-card .login-input svg {
+  color: #9fb5c9 !important;
+}
+
+.v3-login-card .login-input input {
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #38bdf8 !important;
+  background: transparent !important;
+}
+
+.v3-login-card .login-input input::placeholder {
+  color: rgba(186, 206, 224, 0.62) !important;
+  -webkit-text-fill-color: rgba(186, 206, 224, 0.62) !important;
+}
+
+.v3-login-card .login-input input:-webkit-autofill,
+.v3-login-card .login-input input:-webkit-autofill:hover,
+.v3-login-card .login-input input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0px 1000px #122030 inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* 1. Smooth Sliding Sidebar Collapse / Expand */
+.m-shell .m-sidebar {
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width, transform;
+}
+
+.m-shell .m-sidebar-edge-toggle {
+  flex-shrink: 0;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
+}
+
+.m-shell.is-collapsed .m-sidebar-head {
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+
+@media (max-width: 960px) {
+  .m-shell .m-sidebar-edge-toggle {
+    display: none;
+  }
+}
+
+/* 2. Humidity % Same Size as Number */
+.pro-metric-hum strong {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+/* 3. Enlarged GPS Place Name + Compact Subtle Coordinates */
+.inst-gps-place-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.inst-gps-place-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--m-text-muted);
+}
+
+.inst-gps-place-hero {
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.2;
+  color: var(--m-text);
+  letter-spacing: -0.02em;
+}
+
+.inst-gps-coords-mini {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--m-text-muted);
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.inst-gps-coords-mini b {
+  font-weight: 600;
+  color: var(--m-text-muted);
+}
+
+/* 4. MSN Weather-style Horizontal Telemetry History Cards */
+.msn-strip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.msn-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  padding: 6px 4px 10px;
+  scrollbar-width: thin;
+  width: 100%;
+}
+
+.msn-card {
+  flex: 0 0 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 13px;
+  border-radius: 14px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-border);
+  transition: transform 0.22s var(--m-ease-out), border-color 0.22s ease, background 0.22s ease;
+}
+
+.msn-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--m-primary);
+  background: var(--m-surface);
+}
+
+.msn-time {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+}
+
+.msn-ico-wrap {
+  margin: 4px 0 2px;
+}
+
+.msn-ico-sun { color: #f59e0b; }
+.msn-ico-partly { color: #38bdf8; }
+.msn-ico-cloud { color: #94a3b8; }
+.msn-ico-rain { color: #0ea5e9; }
+.msn-ico-storm { color: #facc15; }
+
+.msn-temp {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 750;
+  color: var(--m-text);
+  line-height: 1.1;
+}
+
+.msn-cond {
+  font-size: 11.5px;
+  color: var(--m-text-muted);
+  min-height: 28px;
+  line-height: 1.25;
+}
+
+.msn-meta-rows {
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--m-text-muted);
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+.msn-meta-rows div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.msn-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 32px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--m-border-strong);
+  background: var(--m-surface);
+  color: var(--m-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.msn-nav-btn.left { left: -6px; }
+.msn-nav-btn.right { right: -6px; }
+.msn-nav-btn:hover { background: var(--m-primary); color: #ffffff; }
+
+/* 5. Larger Interactive 3D METEORA Station on Login */
+.m3d-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+
+.m3d-stage {
+  max-width: 410px !important;
+  margin: 0 auto !important;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.m3d-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.m3d-rig.no-idle {
+  animation: none !important;
+}
+
+.m3d-hotspot {
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.m3d-hotspot:hover,
+.m3d-hotspot.is-active {
+  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.85));
+}
+
+.m3d-bg-wind path {
+  animation: proWindFlow 2.6s linear infinite;
+}
+
+.m3d-spec-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(15, 25, 38, 0.65);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m3d-spec-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.m3d-spec-pills button {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #9fb5c9;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.m3d-spec-pills button.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.m3d-spec-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m3d-spec-info i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.m3d-spec-info strong {
+  display: block;
+  font-size: 12.5px;
+  color: #f8fafc;
+}
+
+.m3d-spec-info small {
+  display: block;
+  font-size: 11px;
+  color: #9fb5c9;
+}
+
+.m3d-drag-hint {
+  font-size: 10px;
+  color: rgba(159, 181, 201, 0.72);
+  text-align: center;
+}

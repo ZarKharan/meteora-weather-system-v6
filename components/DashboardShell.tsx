@@ -100,6 +100,19 @@ export default function DashboardShell({
           </Link>
           <button
             type="button"
+            className="m-icon-btn m-sidebar-edge-toggle"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+            title={collapsed ? "Perbesar sidebar" : "Perkecil sidebar"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={16} />
+            ) : (
+              <PanelLeftClose size={16} />
+            )}
+          </button>
+          <button
+            type="button"
             className="m-sidebar-close-mobile"
             onClick={() => setMobileOpen(false)}
             aria-label="Tutup menu"
