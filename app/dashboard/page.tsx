@@ -444,8 +444,8 @@ export default function DashboardPage() {
         <section className="m-panel" id="uv">
           <div className="m-panel-head">
             <div>
-              <h2>Radiasi UV</h2>
-              <p>GUVA-S12SD · Indeks WHO</p>
+              <h2>Riwayat & Kalibrasi UV</h2>
+              <p>Distribusi indeks UV per waktu & diagnostik GUVA-S12SD</p>
             </div>
             <Sun size={18} />
           </div>

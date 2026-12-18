@@ -305,7 +305,7 @@ export default function HistoricalCharts({
         </div>
       ) : activeTab === "uv" ? (
         /* Restored WHO Color-Coded Rounded BarChart for UV Index */
-        <div className="msn-chart-stage">
+        <div key="tab-uv" className="msn-chart-stage msn-tab-pane">
           <ResponsiveContainer width="100%" height={290}>
             <BarChart data={chartData} margin={{ top: 14, right: 16, left: 0, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 4" stroke="var(--m-chart-grid)" vertical={false} />
@@ -338,7 +338,7 @@ export default function HistoricalCharts({
         </div>
       ) : activeTab === "wind" ? (
         /* MSN Weather Wind Chart with Top Direction Arrow Strip + Gust Toggle + Status Bar */
-        <div className="msn-wind-panel">
+        <div key="tab-wind" className="msn-wind-panel msn-tab-pane">
           <div className="msn-wind-header">
             <span className="msn-wind-title">Angin</span>
             <label className="msn-gust-toggle">
@@ -448,7 +448,7 @@ export default function HistoricalCharts({
           </div>
         </div>
       ) : (
-        <div className="msn-chart-stage">
+        <div key={`tab-${activeTab}`} className="msn-chart-stage msn-tab-pane">
           <ResponsiveContainer width="100%" height={290}>
             {activeTab === "temp" ? (
               <AreaChart data={chartData} margin={{ top: 14, right: 16, left: 0, bottom: 4 }}>

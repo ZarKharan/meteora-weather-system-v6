@@ -5482,3 +5482,62 @@ html[data-theme="dark"] .m-live-pill.is-live {
   color: #ffffff;
   font-weight: 800;
 }
+
+/* ==========================================================================
+   Micro-Interaction Motion Polish, Register Glass & Reduced-Motion Guards
+   ========================================================================== */
+
+@keyframes msnTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.msn-tab-pane {
+  animation: msnTabEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mPanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.m-content .m-panel {
+  animation: mPanelReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.m-content .m-panel:nth-of-type(2) { animation-delay: 45ms; }
+.m-content .m-panel:nth-of-type(3) { animation-delay: 90ms; }
+.m-content .m-panel:nth-of-type(4) { animation-delay: 135ms; }
+
+.m-register-card-glass {
+  width: min(460px, 100%);
+  animation: mPanelReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msn-tab-pane,
+  .m-content .m-panel,
+  .m-register-card-glass,
+  .m-splash-hero,
+  .m-splash-station-wrap,
+  .m-splash-form-panel,
+  .msn-uv-fill,
+  .msn-uv-live-fill,
+  .msn-wind-arrow-svg,
+  .ze-right-rail button {
+    animation: none !important;
+    transition: none !important;
+  }
+}
