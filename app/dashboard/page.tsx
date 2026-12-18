@@ -228,6 +228,7 @@ export default function DashboardPage() {
       `Arah angin terakhir (Wind Vane): ${lastWindDirInfo && lastWindDir ? `${lastWindDirInfo.normalizedDegrees.toFixed(0)}° ${lastWindDirInfo.code} (${formatTimestamp(lastWindDir.createdAt)})` : "Tidak tersedia"}`,
       `UV terakhir (GUVA-S12SD): ${lastUvSummaryText && lastUv ? `${lastUvSummaryText} (${formatTimestamp(lastUv.createdAt)})` : EMPTY_MESSAGES.uvUncalibrated}`,
       `GPS terakhir: ${gpsPosition ? `${gpsPosition.latitude.toFixed(6)}, ${gpsPosition.longitude.toFixed(6)} (${formatTimestamp(gpsPosition.updatedAt)})` : EMPTY_MESSAGES.gpsWaiting}`,
+      `Baterai: ${deviceStatus.batteryAvailable && deviceStatus.batteryVoltage !== null ? `${deviceStatus.batteryVoltage.toFixed(2)} V` : EMPTY_MESSAGES.batteryUnavailable}`,
     ];
     return parts.join("\n");
   }, [
@@ -302,6 +303,9 @@ export default function DashboardPage() {
         lastUv={lastUv}
         lastUvSummaryText={lastUvSummaryText}
         gpsPosition={gpsPosition}
+        batteryAvailable={deviceStatus.batteryAvailable}
+        batteryVoltage={deviceStatus.batteryVoltage}
+        lastBatteryAt={deviceStatus.lastEventAt}
       />
 
       {/* 2.5 METEORA Local Weather Forecast (Today, Tomorrow, Day+2 + Hourly) */}

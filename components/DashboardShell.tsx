@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import { BatteryTopbarPill } from "@/components/BatteryIndicator";
 import FloatingAIAssistant, {
   dispatchOpenFloatingAi,
 } from "@/components/FloatingAIAssistant";
@@ -290,13 +291,20 @@ export default function DashboardShell({
 
           <div className="m-topbar-actions">
             {deviceStatus && (
-              <span
-                className={`m-live-pill ${online ? "is-live" : "is-offline"}`}
-                title="Sinkronisasi otomatis Supabase Realtime"
-              >
-                <i className="m-live-pill-dot" />
-                <span>{online ? "Live" : "Offline"}</span>
-              </span>
+              <>
+                <BatteryTopbarPill
+                  online={online}
+                  batteryAvailable={deviceStatus.batteryAvailable}
+                  voltage={deviceStatus.batteryVoltage}
+                />
+                <span
+                  className={`m-live-pill ${online ? "is-live" : "is-offline"}`}
+                  title="Sinkronisasi otomatis Supabase Realtime"
+                >
+                  <i className="m-live-pill-dot" />
+                  <span>{online ? "Live" : "Offline"}</span>
+                </span>
+              </>
             )}
             {actions}
             <ThemeToggle />

@@ -22,11 +22,12 @@ interface DataMessage {
 }
 
 const QUICK_QUESTIONS = [
+  "Berdasarkan data sekarang, hujan berapa jam lagi datang?",
+  "Berapa status baterai dan estimasi ketahanannya?",
   "Berapa suhu terakhir yang dibaca METEORA?",
   "Berapa frekuensi anemometer sekarang?",
   "Kapan terakhir perangkat mengirim data?",
   "Apakah sensor GPS sudah mendapatkan fix?",
-  "Sensor apa saja yang sedang tidak tersedia?",
   "Bagaimana perubahan suhu selama 24 jam?",
   "Bandingkan kondisi cuaca hari ini dengan kemarin",
 ];

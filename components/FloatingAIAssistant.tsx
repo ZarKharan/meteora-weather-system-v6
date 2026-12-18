@@ -117,7 +117,7 @@ export default function FloatingAIAssistant({
             {tab === "data" ? (
               <DataAssistant deviceId={deviceId} />
             ) : (
-              <AIChat telemetryContext={telemetryContext} />
+              <AIChat deviceId={deviceId} telemetryContext={telemetryContext} />
             )}
           </div>
         </section>

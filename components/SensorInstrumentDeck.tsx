@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ArrowDownRight,
+  BatteryCharging,
   Check,
   Clock,
   Compass,
@@ -14,6 +15,10 @@ import {
   Thermometer,
   Wind,
 } from "lucide-react";
+import {
+  BatteryIconGraphic,
+  computeBatteryDisplayState,
+} from "@/components/BatteryIndicator";
 import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
 import type {
   GpsPosition,
@@ -59,6 +64,9 @@ interface SensorInstrumentDeckProps {
   lastUv: LastSensorRecord<LastUvValue> | null;
   lastUvSummaryText: string | null;
   gpsPosition: GpsPosition | null;
+  batteryAvailable: boolean;
+  batteryVoltage: number | null;
+  lastBatteryAt: string | null;
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -278,11 +286,24 @@ export default function SensorInstrumentDeck({
   lastUv,
   lastUvSummaryText,
   gpsPosition,
+  batteryAvailable,
+  batteryVoltage,
+  lastBatteryAt,
 }: SensorInstrumentDeckProps) {
   const [viewMode, setViewMode] = useState<"instrument" | "stats">("instrument");
   const [windUnit, setWindUnit] = useState<"ms" | "kmh">("ms");
   const [copiedGps, setCopiedGps] = useState(false);
 
+  const batteryDisplay = useMemo(
+    () =>
+      computeBatteryDisplayState({
+        online: isOnline,
+        batteryAvailable,
+        voltage: batteryVoltage,
+        lastTimestamp: lastBatteryAt,
+      }),
+    [isOnline, batteryAvailable, batteryVoltage, lastBatteryAt]
+  );
   const periodStats = useMemo(() => {
     const temps = rows
       .map((r) => r.temperature)
@@ -985,6 +1006,74 @@ export default function SensorInstrumentDeck({
           </div>
         </article>
       </div>
+
+      {/* ROW 3: Sistem Daya & Baterai 2S Li-Ion (GPIO 36) */}
+      <article className={`inst-module inst-module-battery ${!isOnline ? "is-offline" : ""}`}>
+        <div className="inst-module-head">
+          <div className="inst-module-id">
+            <span className="inst-badge-icon icon-bat">
+              <BatteryCharging size={15} />
+            </span>
+            <div>
+              <h3>Sistem Daya & Baterai · VBAT GPIO 36</h3>
+              <small>Monitor Tegangan 2S Li-Ion (6.0–8.4 V) & Suplai USB 5 V</small>
+            </div>
+          </div>
+          <span className={`m-bat-chip tone-${batteryDisplay.tone}`}>
+            {batteryDisplay.badgeText}
+          </span>
+        </div>
+
+        <div className="m-bat-deck-body">
+          <div className="m-bat-deck-readout">
+            <BatteryIconGraphic
+              tone={batteryDisplay.tone}
+              fillPct={batteryDisplay.fillPct}
+              size="lg"
+            />
+            <div>
+              <strong
+                className={
+                  batteryDisplay.tone === "offline" || batteryDisplay.tone === "empty"
+                    ? "m-na"
+                    : ""
+                }
+              >
+                {batteryDisplay.voltageText}
+              </strong>
+              <span>
+                {batteryDisplay.percentText} · {batteryDisplay.modeLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="m-bat-deck-scale">
+            <div className="m-bat-scale-track">
+              <span
+                className={`m-bat-bar-fill tone-${batteryDisplay.tone}`}
+                style={{ width: `${batteryDisplay.fillPct}%` }}
+              />
+              <i
+                className="m-bat-threshold-pin"
+                style={{ left: "25%" }}
+                title="Ambang baterai lemah: 6.60 V (25%)"
+              />
+            </div>
+            <div className="m-bat-scale-ticks">
+              <span>6.0 V (0%)</span>
+              <span>6.6 V Lemah</span>
+              <span>7.2 V (50%)</span>
+              <span>7.8 V (75%)</span>
+              <span>8.4 V (100%)</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="m-last-history">
+          <Clock size={12} />
+          <span>{batteryDisplay.subText}</span>
+        </div>
+      </article>
     </section>
   );
 }

@@ -18,11 +18,17 @@ import {
   isFiniteNumber,
   safeMean,
 } from "@/lib/telemetry/utils";
+import {
+  buildDeterministicPredictiveReply,
+  buildPredictiveReport,
+} from "@/lib/telemetry/predictive-model";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type IntentId =
+  | "rain_prediction"
+  | "battery_prediction"
   | "compare_yesterday"
   | "trend_24h"
   | "average_today"
@@ -41,6 +47,12 @@ type IntentId =
 function detectIntent(rawQuestion: string): IntentId {
   const q = rawQuestion.toLowerCase();
 
+  if (/(hujan|gerimis|kapan.*turun|berapa jam lagi|prediksi|prakiraan|ramalan|proyeksi|jam ke depan)/.test(q)) {
+    return "rain_prediction";
+  }
+  if (/(baterai|battery|daya|volt|tahan berapa|habis)/.test(q)) {
+    return "battery_prediction";
+  }
   if (/(kemarin|bandingkan|perbandingan|yesterday|compare)/.test(q)) {
     return "compare_yesterday";
   }
@@ -217,6 +229,30 @@ export async function POST(req: NextRequest) {
   }
 
   switch (intent) {
+    case "rain_prediction": {
+      const report = buildPredictiveReport(deviceId, rowsDesc, latestAllQuery.rows);
+      parameters = ["temperature", "humidity", "wind_speed", "wind_direction", "uv_index", "created_at"];
+      analysisPeriod = "48 jam terakhir + tren termodinamika";
+      recordsUsed = rowsDesc.length;
+      if (!report.rain.available) {
+        availability = "partial";
+      }
+      answer = buildDeterministicPredictiveReply(question, report);
+      break;
+    }
+
+    case "battery_prediction": {
+      const report = buildPredictiveReport(deviceId, rowsDesc, latestAllQuery.rows);
+      parameters = ["battery_voltage", "created_at"];
+      analysisPeriod = "6 jam terakhir + status terbaru";
+      recordsUsed = rowsDesc.filter((r) => isFiniteNumber(r.battery_voltage)).length || (latestEvent ? 1 : 0);
+      if (!report.battery.available) {
+        availability = "partial";
+      }
+      answer = buildDeterministicPredictiveReply(question, report);
+      break;
+    }
+
     case "temperature": {
       parameters = ["temperature"];
       analysisPeriod = "Pembacaan terbaru";
