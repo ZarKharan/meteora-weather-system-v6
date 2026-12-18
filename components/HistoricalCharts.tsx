@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   Area,
   AreaChart,
@@ -61,34 +61,43 @@ function uvBarColor(uv: number | null): string {
   return "#a855f7";
 }
 
-interface WindDotProps {
-  cx?: number | string;
-  cy?: number | string;
+interface WindDotInput {
+  cx?: number;
+  cy?: number;
   index?: number;
   payload?: { wind_direction?: number | null };
-  total: number;
 }
 
-function WindArrowDot({ cx, cy, index = 0, payload, total }: WindDotProps) {
-  const nx = typeof cx === "number" ? cx : Number(cx);
-  const ny = typeof cy === "number" ? cy : Number(cy);
-  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+function makeWindArrowDot(total: number) {
   const step = Math.max(1, Math.floor(total / 14));
-  if (index % step !== 0) return null;
-  const deg = payload?.wind_direction;
-  if (!isFiniteNumber(deg)) return null;
-  // Wind blows FROM deg -> arrow points TOWARD (deg + 180)
-  const rot = (deg + 180) % 360;
-  return (
-    <g transform={`translate(${nx}, ${ny}) rotate(${rot})`}>
-      <polygon
-        points="0,-6 4.5,5 0,2.5 -4.5,5"
-        fill="#e0f2fe"
-        stroke="#0284c7"
-        strokeWidth="0.8"
-      />
-    </g>
-  );
+  return function WindArrowDot(props: WindDotInput): ReactElement<SVGElement> {
+    const idx = props.index ?? 0;
+    const cx = props.cx;
+    const cy = props.cy;
+    const deg = props.payload?.wind_direction;
+    if (
+      typeof cx !== "number" ||
+      typeof cy !== "number" ||
+      !Number.isFinite(cx) ||
+      !Number.isFinite(cy) ||
+      idx % step !== 0 ||
+      !isFiniteNumber(deg)
+    ) {
+      return <g key={`wd-e-${idx}`} />;
+    }
+    // Wind blows FROM deg -> arrow points TOWARD (deg + 180)
+    const rot = (deg + 180) % 360;
+    return (
+      <g key={`wd-${idx}`} transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
+        <polygon
+          points="0,-6 4.5,5 0,2.5 -4.5,5"
+          fill="#e0f2fe"
+          stroke="#0284c7"
+          strokeWidth="0.8"
+        />
+      </g>
+    );
+  };
 }
 
 export default function HistoricalCharts({
@@ -130,7 +139,7 @@ export default function HistoricalCharts({
         wind_direction: isFiniteNumber(r.wind_direction) ? r.wind_direction : null,
         wind_code: dir ? `${dir.normalizedDegrees.toFixed(0)}° ${dir.code}` : "—",
         uv_index:
-          isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
+          isFiniteNumber(r.uv_index) && (r.uv_calibrated ?? uvCalibratedGlobal) !== false
             ? r.uv_index
             : isFiniteNumber(r.uv_voltage)
             ? Number((r.uv_voltage * 3.35).toFixed(2))
@@ -289,7 +298,7 @@ export default function HistoricalCharts({
                 />
                 <Tooltip
                   labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
-                  formatter={(v) => [typeof v === "number" ? `${v.toFixed(1)} °C` : "—", "Suhu"]}
+                  formatter={(v: unknown) => [typeof v === "number" ? `${v.toFixed(1)} °C` : "—", "Suhu"]}
                 />
                 <Area
                   type="monotone"
@@ -321,7 +330,7 @@ export default function HistoricalCharts({
                 />
                 <Tooltip
                   labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
-                  formatter={(v) => [typeof v === "number" ? `${v.toFixed(1)} %` : "—", "Kelembapan"]}
+                  formatter={(v: unknown) => [typeof v === "number" ? `${v.toFixed(1)} %` : "—", "Kelembapan"]}
                 />
                 <Area
                   type="monotone"
@@ -345,7 +354,7 @@ export default function HistoricalCharts({
                 />
                 <Tooltip
                   labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
-                  formatter={(v) => [typeof v === "number" ? `UV ${v.toFixed(1)}` : "—", "Indeks UV"]}
+                  formatter={(v: unknown) => [typeof v === "number" ? `UV ${v.toFixed(1)}` : "—", "Indeks UV"]}
                 />
                 <Bar
                   dataKey="uv_index"
@@ -380,7 +389,7 @@ export default function HistoricalCharts({
                     const p = payload?.[0]?.payload;
                     return p ? `${p.fullTime} · Arah ${p.wind_code}` : "";
                   }}
-                  formatter={(v) => [
+                  formatter={(v: unknown) => [
                     typeof v === "number" ? `${v.toFixed(2)} m/s` : "—",
                     "Kecepatan Angin",
                   ]}
@@ -391,16 +400,7 @@ export default function HistoricalCharts({
                   stroke="#93c5fd"
                   strokeWidth={2.6}
                   fill="url(#msnWindGrad)"
-                  dot={(props) => (
-                    <WindArrowDot
-                      key={`wd-${props.index}`}
-                      cx={props.cx}
-                      cy={props.cy}
-                      index={props.index}
-                      payload={props.payload}
-                      total={chartData.length}
-                    />
-                  )}
+                  dot={makeWindArrowDot(chartData.length)}
                   connectNulls={false}
                   animationDuration={650}
                   animationEasing="ease-out"

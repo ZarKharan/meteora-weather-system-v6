@@ -310,6 +310,8 @@ export default function WeatherMap({
   }
 
   const compass = degreesToCompass16(latestData?.wind_direction);
+  const latestWindSpeed = latestData?.wind_speed;
+  const latestTemp = latestData?.temperature;
   const currentFrame =
     activeFrames.length > 0
       ? activeFrames[frameIdx % activeFrames.length]
@@ -403,9 +405,9 @@ export default function WeatherMap({
                 : overlay === "clouds" && currentFrame
                 ? <>Awan Satelit · <b>{formatFrameTimeWib(currentFrame.time)} WIB</b></>
                 : overlay === "wind"
-                ? <>Aliran Angin · <b>{isFiniteNumber(latestData?.wind_speed) ? `${latestData.wind_speed.toFixed(1)} m/s` : "0.0 m/s"}{compass ? ` ${compass.code}` : ""}</b></>
+                ? <>Aliran Angin · <b>{isFiniteNumber(latestWindSpeed) ? `${latestWindSpeed.toFixed(1)} m/s` : "0.0 m/s"}{compass ? ` ${compass.code}` : ""}</b></>
                 : overlay === "temp"
-                ? <>Medan Suhu · <b>{isFiniteNumber(latestData?.temperature) ? `${latestData.temperature.toFixed(1)}°C` : "—"}</b></>
+                ? <>Medan Suhu · <b>{isFiniteNumber(latestTemp) ? `${latestTemp.toFixed(1)}°C` : "—"}</b></>
                 : "Memuat lapisan cuaca…"}
             </span>
           </div>
