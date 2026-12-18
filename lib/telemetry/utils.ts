@@ -163,6 +163,19 @@ export function computeDeviceStatus(
     latestEvent?.device_on !== false;
 
   const wifiConnected = online && Boolean(latestEvent?.wifi_connected);
+  const rawSsid =
+    latestEvent?.wifi_ssid ??
+    latestData?.wifi_ssid ??
+    latestHeartbeat?.wifi_ssid ??
+    null;
+  const wifiSsid =
+    typeof rawSsid === "string" && rawSsid.trim() ? rawSsid.trim() : null;
+  const rawRssi =
+    latestEvent?.wifi_rssi ??
+    latestData?.wifi_rssi ??
+    latestHeartbeat?.wifi_rssi ??
+    null;
+  const wifiRssi = isFiniteNumber(rawRssi) ? Math.round(rawRssi) : null;
   const receivingData =
     online && dataAgeSec !== null && dataAgeSec <= DATA_ACTIVE_TIMEOUT_SEC;
 
@@ -174,6 +187,8 @@ export function computeDeviceStatus(
     hasAnyTelemetry,
     online,
     wifiConnected,
+    wifiSsid,
+    wifiRssi,
     receivingData,
     lastHeartbeatAt,
     lastDataAt,

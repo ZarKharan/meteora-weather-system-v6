@@ -338,7 +338,7 @@ export async function POST(req: NextRequest) {
     longitude: parseFiniteInRange(body.longitude, -180, 180),
   };
 
-  const extendedFields: Record<string, number | boolean | null> = {};
+  const extendedFields: Record<string, number | boolean | string | null> = {};
   if ("uv_raw" in body) extendedFields.uv_raw = parseFiniteInRange(body.uv_raw, 0, 65535);
   if ("uv_voltage" in body) extendedFields.uv_voltage = parseFiniteInRange(body.uv_voltage, 0, 10);
   if ("uv_calibrated" in body) extendedFields.uv_calibrated = parseOptionalBool(body.uv_calibrated);
@@ -348,6 +348,11 @@ export async function POST(req: NextRequest) {
   if ("gps_fix" in body) extendedFields.gps_fix = parseOptionalBool(body.gps_fix);
   if ("satellites" in body) extendedFields.satellites = parseOptionalInt(body.satellites, 0, 64);
   if ("battery_voltage" in body) extendedFields.battery_voltage = parseFiniteInRange(body.battery_voltage, 0, 30);
+  if ("wifi_ssid" in body) {
+    const rawSsid = typeof body.wifi_ssid === "string" ? body.wifi_ssid.trim() : "";
+    extendedFields.wifi_ssid = rawSsid ? rawSsid.slice(0, 64) : null;
+  }
+  if ("wifi_rssi" in body) extendedFields.wifi_rssi = parseOptionalInt(body.wifi_rssi, -120, 0);
 
   const tableUrl = `${base}/rest/v1/meteora_telemetry`;
   const headers = buildServiceHeaders(serviceKey, {

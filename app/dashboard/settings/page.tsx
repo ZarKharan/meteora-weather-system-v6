@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import {
   Check,
   Database,
-  Moon,
   Palette,
   Radio,
   Save,
   ShieldCheck,
-  Sun,
   UserRound,
 } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
@@ -29,7 +27,6 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [form, setForm] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
 
   useEffect(() => {
     let alive = true;
@@ -54,8 +51,6 @@ export default function SettingsPage() {
         if (alive) window.location.replace("/login");
       });
 
-    const t = localStorage.getItem("meteora-theme");
-    if (t === "dark" || t === "light") setTheme(t);
     setForm(loadDashboardSettings());
 
     return () => {
@@ -72,12 +67,6 @@ export default function SettingsPage() {
     saveDashboardSettings(clean);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
-  }
-
-  function changeTheme(next: "light" | "dark") {
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("meteora-theme", next);
   }
 
   return (
@@ -170,27 +159,9 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="theme-choice-row">
-            <button
-              type="button"
-              className={`theme-choice light-choice ${theme === "light" ? "chosen" : ""}`}
-              onClick={() => changeTheme("light")}
-            >
-              <Sun size={20} />
-              <b>Mode Terang</b>
-              <small>Putih bersih & hijau hutan</small>
-              {theme === "light" && <Check size={16} />}
-            </button>
-            <button
-              type="button"
-              className={`theme-choice dark-choice ${theme === "dark" ? "chosen" : ""}`}
-              onClick={() => changeTheme("dark")}
-            >
-              <Moon size={20} />
-              <b>Mode Gelap</b>
-              <small>Dark navy & kontras tinggi</small>
-              {theme === "dark" && <Check size={16} />}
-            </button>
+          <div className="m-alert m-alert-info" style={{ marginBottom: 12 }}>
+            Tema antarmuka aktif secara <strong>otomatis mengikuti mode perangkat</strong>{" "}
+            (Dark / Light) pada OS atau browser Anda.
           </div>
 
           <label className="setting-switch-row" style={{ marginTop: 14 }}>

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { MapPinned, RefreshCw, Satellite } from "lucide-react";
+import { MapPinned, Satellite } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import { useTelemetry } from "@/lib/telemetry/useTelemetry";
 
@@ -16,7 +16,7 @@ const ManualMap = dynamic(() => import("@/components/ManualMap"), {
 });
 
 export default function MapsPage() {
-  const { loading, refreshing, latestData, deviceStatus, gpsPosition, refresh } =
+  const { latestData, deviceStatus, gpsPosition } =
     useTelemetry({
       range: "24h",
       limit: 50,
@@ -29,20 +29,6 @@ export default function MapsPage() {
       title="Pemetaan Geospasial & Lapangan"
       subtitle="Koordinat GPS aktual perangkat METEORA (terpisah dari penandaan titik manual)."
       deviceStatus={deviceStatus}
-      actions={
-        <button
-          type="button"
-          className="m-btn m-btn-secondary"
-          onClick={() => void refresh()}
-          disabled={loading || refreshing}
-        >
-          <RefreshCw
-            size={14}
-            className={loading || refreshing ? "spin" : ""}
-          />
-          <span>{loading || refreshing ? "Memuat…" : "Segarkan GPS"}</span>
-        </button>
-      }
     >
       {/* Section 1: Real Device GPS Telemetry */}
       <section className="m-panel">

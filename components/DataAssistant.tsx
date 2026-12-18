@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Database, LoaderCircle, Send, Trash2 } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { formatTimestamp } from "@/lib/telemetry/utils";
@@ -31,16 +31,42 @@ const QUICK_QUESTIONS = [
   "Bandingkan kondisi cuaca hari ini dengan kemarin",
 ];
 
+const DATA_ASSISTANT_SESSION_KEY = "meteora-data-assistant-history-v1";
+const INITIAL_DATA_MESSAGES: DataMessage[] = [
+  {
+    role: "assistant",
+    content:
+      "Halo. Saya AI Data Assistant METEORA (tanpa Gemini API key). Seluruh jawaban diambil langsung dari query terverifikasi pada tabel Supabase public.meteora_telemetry. Pilih pertanyaan cepat di bawah atau ketik pertanyaan Anda.",
+  },
+];
+
 export default function DataAssistant({ deviceId }: { deviceId: string }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<DataMessage[]>([
-    {
-      role: "assistant",
-      content:
-        "Halo. Saya AI Data Assistant METEORA (tanpa Gemini API key). Seluruh jawaban diambil langsung dari query terverifikasi pada tabel Supabase public.meteora_telemetry. Pilih pertanyaan cepat di bawah atau ketik pertanyaan Anda.",
-    },
-  ]);
+  const [messages, setMessages] = useState<DataMessage[]>(INITIAL_DATA_MESSAGES);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(DATA_ASSISTANT_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as DataMessage[];
+        if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        DATA_ASSISTANT_SESSION_KEY,
+        JSON.stringify(messages.slice(-20))
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [messages]);
 
   async function ask(questionText: string) {
     const text = questionText.trim();

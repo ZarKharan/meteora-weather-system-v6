@@ -116,7 +116,11 @@ export default function DeviceStatus({
           <small>
             {status.online
               ? status.wifiConnected
-                ? "ESP32 melaporkan Wi-Fi aktif"
+                ? status.wifiSsid
+                  ? `SSID: ${status.wifiSsid}${
+                      status.wifiRssi !== null ? ` (${status.wifiRssi} dBm)` : ""
+                    }`
+                  : "ESP32 melaporkan Wi-Fi aktif"
                 : "Wi-Fi dilaporkan terputus"
               : EMPTY_MESSAGES.deviceOffline}
           </small>
@@ -151,14 +155,26 @@ export default function DeviceStatus({
             {!status.online
               ? "0.00 V (Offline)"
               : status.batteryAvailable && status.batteryVoltage !== null
-              ? `${status.batteryVoltage.toFixed(2)} V`
+              ? (() => {
+                  const v = status.batteryVoltage;
+                  if (v >= 5.8) {
+                    const pct = Math.max(
+                      0,
+                      Math.min(100, Math.round(((v - 6.0) / 2.4) * 100))
+                    );
+                    return `${v.toFixed(2)} V (${pct}%)`;
+                  }
+                  return `${v.toFixed(2)} V`;
+                })()
               : "Tidak Tersedia"}
           </strong>
           <small>
             {status.batteryAvailable && status.batteryVoltage !== null
               ? !status.online
                 ? `Riwayat terakhir: ${status.batteryVoltage.toFixed(2)} V · ${formatTimestamp(status.lastEventAt)}`
-                : "Tegangan baterai dari telemetry"
+                : status.batteryVoltage >= 5.8
+                ? "Baterai 2S Li-Ion aktif (6.0–8.4 V)"
+                : "Sumber daya USB / 5V terdeteksi"
               : EMPTY_MESSAGES.batteryUnavailable}
           </small>
         </article>
