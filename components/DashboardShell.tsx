@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -90,13 +91,21 @@ export default function DashboardShell({
       <aside className={`m-sidebar ${mobileOpen ? "mobile-open" : ""}`}>
         <div className="m-sidebar-head">
           <Link href="/dashboard" className="m-brand">
-            <span className="m-brand-mark">
-              <CloudSun size={20} />
-            </span>
-            <span className="m-brand-text">
-              <strong>METEORA</strong>
-              <small>Weather Intelligence</small>
-            </span>
+            <Image
+              src="/images/meteora-logo.png"
+              alt="METEORA"
+              width={140}
+              height={40}
+              priority
+              className="m-brand-logo-img m-brand-logo-full"
+            />
+            <img
+              src="/icon.svg"
+              alt="METEORA"
+              width={30}
+              height={30}
+              className="m-brand-logo-icon"
+            />
           </Link>
           <button
             type="button"
