@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +17,7 @@ import {
   Bot,
   Cable,
   ChartNoAxesCombined,
+  ChevronLeft,
   CloudSun,
   CloudSunRain,
   Cpu,
@@ -18,8 +27,7 @@ import {
   LogOut,
   MapPin,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Palette,
   Search,
   Settings,
   Users,
@@ -35,7 +43,23 @@ import { createBrowserSupabase } from "@/lib/supabase/client";
 import type { DeviceStatusInfo } from "@/lib/telemetry/types";
 import { DEFAULT_DEVICE_ID } from "@/lib/telemetry/constants";
 
-type GlassTint = "ocean" | "emerald" | "indigo" | "merlot";
+type GlassTintKey = "ocean" | "merlot" | "emerald" | "indigo" | "sunset";
+
+interface TintTheme {
+  key: GlassTintKey;
+  label: string;
+  hue: number;
+  sat: number;
+  swatch: string;
+}
+
+const TINT_THEMES: TintTheme[] = [
+  { key: "ocean", label: "Ocean Blue", hue: 204, sat: 0.92, swatch: "#0ea5e9" },
+  { key: "merlot", label: "Merlot", hue: 345, sat: 0.92, swatch: "#be123c" },
+  { key: "emerald", label: "Emerald", hue: 158, sat: 0.85, swatch: "#10b981" },
+  { key: "indigo", label: "Indigo", hue: 244, sat: 0.88, swatch: "#6366f1" },
+  { key: "sunset", label: "Sunset", hue: 24, sat: 0.94, swatch: "#f97316" },
+];
 
 interface NavItem {
   id: string;
@@ -45,46 +69,20 @@ interface NavItem {
   aiTab?: "data" | "gemini";
   icon: LucideIcon;
   matchExact?: string;
-  showLiveBadge?: boolean;
+  showLiveDot?: boolean;
 }
 
-const NAV_SECTIONS: Array<{ group: string; items: NavItem[] }> = [
-  {
-    group: "WEATHER INTELLIGENCE",
-    items: [
-      { id: "overview", label: "Overview", href: "/dashboard", icon: Activity, matchExact: "/dashboard" },
-      { id: "sensor", label: "Sensor Live", href: "/dashboard#sensor", icon: Activity, showLiveBadge: true },
-      { id: "charts", label: "Grafik & Tren", href: "/dashboard/charts", icon: ChartNoAxesCombined, matchExact: "/dashboard/charts" },
-      { id: "forecast", label: "Weather Forecast", href: "/dashboard#forecast", icon: CloudSunRain },
-      { id: "maps", label: "Geospatial GPS", href: "/dashboard/maps", icon: MapPin, matchExact: "/dashboard/maps" },
-    ],
-  },
-  {
-    group: "AI & ANALITIK",
-    items: [
-      { id: "ai-data", label: "AI Data Assistant", aiTab: "data", icon: Database },
-      { id: "ai-gemini", label: "Gemini Live Chat", aiTab: "gemini", icon: Bot },
-      { id: "reports", label: "Reports", href: "/dashboard/reports", icon: FileText, matchExact: "/dashboard/reports" },
-    ],
-  },
-  {
-    group: "PERANGKAT & TIM",
-    items: [
-      { id: "equipment", label: "Perangkat & Sensor", href: "/dashboard/equipment", icon: Cpu, matchExact: "/dashboard/equipment" },
-      { id: "integration", label: "Integrasi ESP32", href: "/dashboard/integration", icon: Cable, matchExact: "/dashboard/integration" },
-      { id: "team", label: "Our Team (Group 5)", href: "/dashboard/team", icon: GraduationCap, matchExact: "/dashboard/team" },
-      { id: "users", label: "Pengguna", href: "/dashboard/users", icon: Users, matchExact: "/dashboard/users" },
-      { id: "settings", label: "Pengaturan", href: "/dashboard/settings", icon: Settings, matchExact: "/dashboard/settings" },
-      { id: "manual", label: "Buku Panduan", href: "/manual-penggunaan.pdf", external: true, icon: BookOpen },
-    ],
-  },
-];
-
-const TINT_OPTIONS: Array<{ key: GlassTint; label: string; color: string }> = [
-  { key: "ocean", label: "Ocean Blue", color: "#0ea5e9" },
-  { key: "emerald", label: "Emerald", color: "#10b981" },
-  { key: "indigo", label: "Midnight Indigo", color: "#6366f1" },
-  { key: "merlot", label: "Merlot Glass", color: "#be123c" },
+const NAV_ITEMS: NavItem[] = [
+  { id: "overview", label: "Overview", href: "/dashboard", icon: Activity, matchExact: "/dashboard", showLiveDot: true },
+  { id: "charts", label: "Grafik & Tren", href: "/dashboard/charts", icon: ChartNoAxesCombined, matchExact: "/dashboard/charts" },
+  { id: "forecast", label: "Forecast", href: "/dashboard#forecast", icon: CloudSunRain },
+  { id: "maps", label: "Peta GPS", href: "/dashboard/maps", icon: MapPin, matchExact: "/dashboard/maps" },
+  { id: "reports", label: "Reports", href: "/dashboard/reports", icon: FileText, matchExact: "/dashboard/reports" },
+  { id: "equipment", label: "Perangkat", href: "/dashboard/equipment", icon: Cpu, matchExact: "/dashboard/equipment" },
+  { id: "integration", label: "ESP32", href: "/dashboard/integration", icon: Cable, matchExact: "/dashboard/integration" },
+  { id: "team", label: "Our Team", href: "/dashboard/team", icon: GraduationCap, matchExact: "/dashboard/team" },
+  { id: "users", label: "Pengguna", href: "/dashboard/users", icon: Users, matchExact: "/dashboard/users" },
+  { id: "settings", label: "Pengaturan", href: "/dashboard/settings", icon: Settings, matchExact: "/dashboard/settings" },
 ];
 
 interface DashboardShellProps {
@@ -105,24 +103,35 @@ export default function DashboardShell({
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [tint, setTint] = useState<GlassTint>("ocean");
+  const [tintKey, setTintKey] = useState<GlassTintKey>("ocean");
+  const [tintMenuOpen, setTintMenuOpen] = useState(false);
+  const [drawn, setDrawn] = useState(false);
+  const sidebarRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const id = window.requestAnimationFrame(() => setDrawn(true));
     try {
-      const saved = window.localStorage.getItem("meteora-sidebar-tint") as GlassTint | null;
-      if (saved && ["ocean", "emerald", "indigo", "merlot"].includes(saved)) {
-        setTint(saved);
+      const saved = window.localStorage.getItem("meteora-sidebar-tint") as GlassTintKey | null;
+      if (saved && TINT_THEMES.some((t) => t.key === saved)) {
+        setTintKey(saved);
       }
     } catch {
-      // ignore storage access issues
+      // ignore storage errors
     }
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
-  function selectTint(next: GlassTint) {
-    setTint(next);
+  const activeTheme = useMemo(
+    () => TINT_THEMES.find((t) => t.key === tintKey) || TINT_THEMES[0],
+    [tintKey]
+  );
+
+  function selectTint(next: GlassTintKey) {
+    setTintKey(next);
+    setTintMenuOpen(false);
     try {
       window.localStorage.setItem("meteora-sidebar-tint", next);
     } catch {
@@ -130,11 +139,26 @@ export default function DashboardShell({
     }
   }
 
+  function handlePointerMove(e: PointerEvent<HTMLElement>) {
+    const el = sidebarRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  }
+
+  function handlePointerLeave() {
+    const el = sidebarRef.current;
+    if (!el) return;
+    el.style.setProperty("--mx", "-300px");
+    el.style.setProperty("--my", "-300px");
+  }
+
   async function handleLogout() {
     try {
       await createBrowserSupabase().auth.signOut();
     } catch {
-      // ignore signOut errors and redirect
+      // ignore
     }
     window.location.href = "/login";
   }
@@ -144,24 +168,31 @@ export default function DashboardShell({
   const hasTelemetry = deviceStatus?.hasAnyTelemetry ?? false;
 
   const statusText = !deviceStatus
-    ? "Memeriksa status..."
+    ? "Memeriksa..."
     : !hasTelemetry
-    ? "Belum ada data"
+    ? "Menunggu data"
     : online
-    ? "Perangkat Online"
-    : "Perangkat Offline";
+    ? "Online"
+    : "Offline";
 
-  const filteredSections = useMemo(() => {
+  const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return NAV_SECTIONS;
-    return NAV_SECTIONS.map((sec) => ({
-      ...sec,
-      items: sec.items.filter((it) => it.label.toLowerCase().includes(q)),
-    })).filter((sec) => sec.items.length > 0);
+    if (!q) return NAV_ITEMS;
+    return NAV_ITEMS.filter((it) => it.label.toLowerCase().includes(q));
   }, [query]);
 
+  const activeSectionLabel = useMemo(() => {
+    const found = NAV_ITEMS.find((it) => it.matchExact && pathname === it.matchExact);
+    return (found?.label || "METEORA").toUpperCase();
+  }, [pathname]);
+
+  const sidebarStyle = {
+    "--gs-h": String(activeTheme.hue),
+    "--gs-s": String(activeTheme.sat),
+  } as CSSProperties;
+
   return (
-    <div className={`m-shell v11-shell ${collapsed ? "is-collapsed" : ""}`}>
+    <div className={`m-shell gs-shell ${!expanded ? "is-collapsed" : ""}`}>
       {mobileOpen && (
         <button
           type="button"
@@ -171,169 +202,201 @@ export default function DashboardShell({
         />
       )}
 
+      {/* Sidebar v11 Liquid-Glass Capsule + Right White Action Strip */}
       <aside
-        className={`m-sidebar v11-glass ${mobileOpen ? "mobile-open" : ""}`}
-        data-tint={tint}
+        ref={sidebarRef}
+        style={sidebarStyle}
+        data-expanded={expanded ? "true" : "false"}
+        data-drawn={drawn ? "true" : "false"}
+        className={`m-sidebar gs-sidebar ${mobileOpen ? "mobile-open" : ""}`}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
       >
-        <div className="m-sidebar-head v11-head">
-          <Link href="/dashboard" className="m-brand">
-            <span className="m-brand-mark v11-brand-bead">
-              <CloudSun size={19} />
-            </span>
-            <span className="m-brand-text">
-              <strong>METEORA V3</strong>
-              <small>Weather Intelligence</small>
-            </span>
-          </Link>
-          <button
-            type="button"
-            className="m-icon-btn m-sidebar-edge-toggle v11-toggle-bead"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? "Perbesar sidebar" : "Ciutkan ke rail"}
-            title={collapsed ? "Perbesar sidebar" : "Ciutkan ke rail"}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={16} />
-            ) : (
-              <PanelLeftClose size={16} />
-            )}
-          </button>
-          <button
-            type="button"
-            className="m-sidebar-close-mobile"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Tutup menu"
-          >
-            <X size={18} />
-          </button>
-        </div>
+        {/* Pointer-tracking 1px specular rim + inner liquid glow + grain + draw sweep beam */}
+        <span className="gs-rim" aria-hidden="true" />
+        <span className="gs-glow" aria-hidden="true" />
+        <span className="gs-grain" aria-hidden="true" />
+        <span className="gs-drawline" aria-hidden="true" />
 
-        {/* Liquid-Glass Quick Search (hidden in 84px rail mode) */}
-        <div className="v11-search-wrap">
-          <Search size={14} className="v11-search-icon" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari menu…"
-            aria-label="Cari menu navigasi"
-          />
-        </div>
+        <div className="gs-body">
+          {/* Left Liquid-Glass Navigation Column */}
+          <div className="gs-nav-col">
+            <div className="gs-head">
+              <button
+                type="button"
+                className="gs-logo-bead"
+                onClick={() => setExpanded((v) => !v)}
+                aria-label={expanded ? "Ciutkan sidebar" : "Buka sidebar"}
+                title={expanded ? "Ciutkan ke rail 84px" : "Buka panel penuh"}
+              >
+                <CloudSun size={20} />
+              </button>
 
-        <nav className="m-nav v11-nav" aria-label="Navigasi Dashboard">
-          {filteredSections.map((sec) => (
-            <div key={sec.group} className="v11-nav-section">
-              <span className="m-nav-group">{sec.group}</span>
-              {sec.items.map((item) => {
+              <div className="gs-brand-meta">
+                <strong>METEORA V3</strong>
+                <small>Weather Workspace</small>
+              </div>
+
+              <button
+                type="button"
+                className="gs-collapse-bead"
+                onClick={() => setExpanded(false)}
+                aria-label="Ciutkan sidebar"
+                title="Ciutkan sidebar"
+              >
+                <ChevronLeft size={15} />
+              </button>
+
+              <button
+                type="button"
+                className="m-sidebar-close-mobile"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Tutup menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Frosted Search Pill */}
+            <div className="gs-search">
+              <Search size={14} className="gs-search-ic" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari menu..."
+                aria-label="Cari menu"
+              />
+              <kbd className="gs-kbd">/</kbd>
+            </div>
+
+            {/* Glass-Bead Nav Items with Stretched White Active Fusion Tab */}
+            <nav className="gs-list" aria-label="Navigasi Dashboard">
+              {filteredItems.map((item, idx) => {
                 const Icon = item.icon;
                 const isActive = item.matchExact ? pathname === item.matchExact : false;
-                const badgeEl = item.showLiveBadge && deviceStatus ? (
-                  <span className={`v11-bead-badge ${online ? "is-live" : ""}`}>
-                    {online ? "Live" : "Off"}
-                  </span>
-                ) : null;
-
-                if (item.aiTab) {
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="m-nav-link v11-link m-nav-action-btn"
-                      data-tooltip={item.label}
-                      onClick={() => {
-                        setMobileOpen(false);
-                        dispatchOpenFloatingAi(item.aiTab!);
-                      }}
-                    >
-                      <span className="v11-icon-bead">
-                        <Icon size={17} />
-                      </span>
-                      <span className="v11-label">{item.label}</span>
-                    </button>
-                  );
-                }
-
-                if (item.external && item.href) {
-                  return (
-                    <a
-                      key={item.id}
-                      href={item.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="m-nav-link v11-link"
-                      data-tooltip={item.label}
-                    >
-                      <span className="v11-icon-bead">
-                        <Icon size={17} />
-                      </span>
-                      <span className="v11-label">{item.label}</span>
-                    </a>
-                  );
-                }
-
                 return (
                   <Link
                     key={item.id}
                     href={item.href || "/dashboard"}
-                    className={`m-nav-link v11-link ${isActive ? "active" : ""}`}
+                    className={`gs-item ${isActive ? "is-active" : ""}`}
+                    style={{ "--i": idx } as CSSProperties}
                     data-tooltip={item.label}
                     onClick={() => setMobileOpen(false)}
                   >
-                    <span className="v11-icon-bead">
+                    <span className="gs-item-ic">
                       <Icon size={17} />
                     </span>
-                    <span className="v11-label">{item.label}</span>
-                    {badgeEl}
+                    <span className="gs-item-label">{item.label}</span>
+                    {item.showLiveDot && deviceStatus && (
+                      <span
+                        className={`gs-pulse-dot ${online ? "is-online" : ""}`}
+                        title={statusText}
+                      />
+                    )}
                   </Link>
                 );
               })}
-            </div>
-          ))}
-        </nav>
+            </nav>
 
-        <div className="m-sidebar-footer v11-footer">
-          {/* Signature Sidebar v11 Liquid-Glass Retint Dots */}
-          <div className="v11-tint-row" role="group" aria-label="Pilih warna kaca sidebar">
-            <span className="v11-tint-caption">Glass Tint</span>
-            <div className="v11-tint-dots">
-              {TINT_OPTIONS.map((t) => (
+            {/* Footer: Station Pill + Tint Colour Popover + Logout */}
+            <div className="gs-footer">
+              {tintMenuOpen && (
+                <div className="gs-tint-pop" role="dialog" aria-label="Pilih warna kaca">
+                  <span className="gs-tint-title">Glass Colour</span>
+                  <div className="gs-tint-dots">
+                    {TINT_THEMES.map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        className={`gs-tint-dot ${tintKey === t.key ? "is-selected" : ""}`}
+                        style={{ background: t.swatch }}
+                        onClick={() => selectTint(t.key)}
+                        title={t.label}
+                        aria-label={`Ubah warna kaca ke ${t.label}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="gs-profile-row">
                 <button
-                  key={t.key}
                   type="button"
-                  className={`v11-tint-dot ${tint === t.key ? "is-selected" : ""}`}
-                  style={{ background: t.color }}
-                  onClick={() => selectTint(t.key)}
-                  title={t.label}
-                  aria-label={`Ubah warna kaca ke ${t.label}`}
-                />
-              ))}
+                  className="gs-avatar-bead"
+                  onClick={() => setTintMenuOpen((o) => !o)}
+                  title="Ganti warna Liquid Glass"
+                  aria-label="Ganti warna Liquid Glass"
+                >
+                  <Palette size={16} />
+                  <i className={`gs-avatar-status ${online ? "is-online" : ""}`} />
+                </button>
+                <div className="gs-profile-meta">
+                  <strong>{deviceId}</strong>
+                  <small>{statusText} · {activeTheme.label}</small>
+                </div>
+                <button
+                  type="button"
+                  className="gs-logout-mini"
+                  onClick={handleLogout}
+                  title="Keluar"
+                  aria-label="Keluar"
+                >
+                  <LogOut size={15} />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="m-station-card v11-station-card">
-            <div className="m-station-row">
-              <span
-                className={`m-status-dot ${
-                  !deviceStatus ? "neutral" : online ? "online" : "offline"
-                }`}
-              />
-              <span className="m-station-label">{statusText}</span>
-            </div>
-            <strong>{deviceId}</strong>
-            <small>ESP32 · Supabase Telemetry</small>
-          </div>
+          {/* Right White Fused Action Strip (Sidebar v11 Signature!) */}
+          <div className="gs-ctx" aria-label="Aksi cepat">
+            <button
+              type="button"
+              className="gs-ctx-btn is-main"
+              onClick={() => {
+                setMobileOpen(false);
+                dispatchOpenFloatingAi("gemini");
+              }}
+              title="Gemini Live Chat AI"
+              aria-label="Buka Gemini Live Chat AI"
+            >
+              <Bot size={18} />
+            </button>
+            <button
+              type="button"
+              className="gs-ctx-btn"
+              onClick={() => {
+                setMobileOpen(false);
+                dispatchOpenFloatingAi("data");
+              }}
+              title="AI Data Assistant"
+              aria-label="Buka AI Data Assistant"
+            >
+              <Database size={17} />
+            </button>
+            <Link
+              href="/dashboard/maps"
+              className="gs-ctx-btn"
+              title="Buka Peta GPS"
+              aria-label="Buka Peta GPS"
+            >
+              <MapPin size={17} />
+            </Link>
+            <a
+              href="/manual-penggunaan.pdf"
+              target="_blank"
+              rel="noreferrer"
+              className="gs-ctx-btn"
+              title="Buku Panduan PDF"
+              aria-label="Buka Buku Panduan PDF"
+            >
+              <BookOpen size={17} />
+            </a>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="m-nav-link v11-link m-logout-btn"
-            data-tooltip="Keluar"
-          >
-            <span className="v11-icon-bead">
-              <LogOut size={17} />
+            <span className="gs-ctx-vertical" aria-hidden="true">
+              {activeSectionLabel}
             </span>
-            <span className="v11-label">Keluar</span>
-          </button>
+          </div>
         </div>
       </aside>
 
