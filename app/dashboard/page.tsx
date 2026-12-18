@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
@@ -15,10 +15,8 @@ import DeviceStatus from "@/components/DeviceStatus";
 import SensorInstrumentDeck from "@/components/SensorInstrumentDeck";
 import WeatherForecast from "@/components/WeatherForecast";
 import WindCompass from "@/components/WindCompass";
-import HistoricalCharts from "@/components/HistoricalCharts";
 import BMKGReference from "@/components/BMKGReference";
 import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
-import type { TimeRangeKey } from "@/lib/telemetry/types";
 import { useTelemetry } from "@/lib/telemetry/useTelemetry";
 import {
   circularMeanDegrees,
@@ -37,22 +35,6 @@ const WeatherMap = dynamic(() => import("@/components/WeatherMap"), {
 });
 
 export default function DashboardPage() {
-  const [range, setRange] = useState<TimeRangeKey>("24h");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-
-  const fromIso = useMemo(() => {
-    if (range !== "custom" || !customFrom) return undefined;
-    const d = new Date(customFrom);
-    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
-  }, [range, customFrom]);
-
-  const toIso = useMemo(() => {
-    if (range !== "custom" || !customTo) return undefined;
-    const d = new Date(customTo);
-    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
-  }, [range, customTo]);
-
   const {
     settings,
     loading,
@@ -64,9 +46,7 @@ export default function DashboardPage() {
     gpsPosition,
     realtimeConnected,
   } = useTelemetry({
-    range,
-    fromIso,
-    toIso,
+    range: "24h",
     limit: 400,
     autoRefresh: true,
     redirectOnUnauth: true,
@@ -508,20 +488,7 @@ export default function DashboardPage() {
         />
       </section>
 
-      {/* 5. Historical Analytics */}
-      <HistoricalCharts
-        rows={rows}
-        range={range}
-        onRangeChange={setRange}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
-        uvCalibratedGlobal={settings.uvCalibrated}
-        onExportCsv={handleExportCsv}
-      />
-
-      {/* 6. Rule-Based Classification & BMKG Reference */}
+      {/* 5. Rule-Based Classification & BMKG Reference */}
       <div className="m-two-col">
         <section className="m-panel" id="klasifikasi">
           <div className="m-panel-head">

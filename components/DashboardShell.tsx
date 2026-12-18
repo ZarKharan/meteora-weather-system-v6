@@ -122,8 +122,16 @@ export default function DashboardShell({
             className="m-nav-link"
             onClick={() => setMobileOpen(false)}
           >
+            <Activity size={17} />
+            <span>Sensor Live</span>
+          </Link>
+          <Link
+            href="/dashboard/charts"
+            className={`m-nav-link ${pathname === "/dashboard/charts" ? "active" : ""}`}
+            onClick={() => setMobileOpen(false)}
+          >
             <ChartNoAxesCombined size={17} />
-            <span>Live Monitoring</span>
+            <span>Grafik & Tren</span>
           </Link>
           <Link
             href="/dashboard#forecast"

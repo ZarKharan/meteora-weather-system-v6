@@ -65,52 +65,6 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-function MiniSparkline({
-  values,
-  color,
-  height = 28,
-}: {
-  values: number[];
-  color: string;
-  height?: number;
-}) {
-  if (values.length < 2) {
-    return (
-      <div className="inst-spark-empty">
-        Menunggu tren ({values.length} titik)
-      </div>
-    );
-  }
-  const w = 140;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const pts = values
-    .map((v, i) => {
-      const x = (i / (values.length - 1)) * w;
-      const y = height - 3 - ((v - min) / span) * (height - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-
-  return (
-    <svg
-      viewBox={`0 0 ${w} ${height}`}
-      className="inst-spark-svg"
-      aria-hidden="true"
-    >
-      <polyline
-        fill="none"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={pts}
-      />
-    </svg>
-  );
-}
-
 function getTempComfort(temp: number): string {
   if (temp < 20) return "Sejuk";
   if (temp < 27) return "Nyaman";
@@ -258,75 +212,49 @@ function HumidityDropletGauge({
   );
 }
 
-function AnemometerDial({
+function SmoothWindArcGauge({
   ratio,
   disabled,
 }: {
   ratio: number;
   disabled: boolean;
 }) {
+  const r = 46;
+  const cx = 60;
+  const cy = 54;
+  const circumference = Math.PI * r;
   const pct = disabled ? 0 : clamp(ratio, 0, 1);
-  // Sweep from -120deg to +120deg (240deg total)
-  const angle = -120 + pct * 240;
-  const ticks = Array.from({ length: 13 }, (_, i) => -120 + i * 20);
+  const dashOffset = circumference * (1 - pct);
 
   return (
-    <svg viewBox="0 0 110 78" className="pro-anem-svg" aria-hidden="true">
-      {ticks.map((deg, idx) => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        const isMajor = idx % 3 === 0;
-        const active = !disabled && deg <= angle + 1;
-        const r1 = isMajor ? 33 : 36;
-        const r2 = 42;
-        const x1 = 55 + r1 * Math.cos(rad);
-        const y1 = 52 + r1 * Math.sin(rad);
-        const x2 = 55 + r2 * Math.cos(rad);
-        const y2 = 52 + r2 * Math.sin(rad);
-        const tickColor = !active
-          ? "var(--m-border-strong)"
-          : idx < 5
-          ? "#10b981"
-          : idx < 9
-          ? "#f59e0b"
-          : "#ef4444";
-        return (
-          <line
-            key={deg}
-            x1={x1}
-            y1={y1}
-            x2={x2}
-            y2={y2}
-            stroke={tickColor}
-            strokeWidth={isMajor ? 2.4 : 1.5}
-            strokeLinecap="round"
-          />
-        );
-      })}
-      {/* Rotating precision needle */}
-      <g
-        className="pro-anem-needle"
+    <svg viewBox="0 0 120 66" className="inst-arc-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="mWindArcGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="45%" stopColor="#10b981" />
+          <stop offset="80%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#ef4444" />
+        </linearGradient>
+      </defs>
+      <path
+        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+        fill="none"
+        stroke="var(--m-border-strong)"
+        strokeWidth="8"
+        strokeLinecap="round"
+        opacity="0.55"
+      />
+      <path
+        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+        fill="none"
+        stroke={disabled ? "var(--m-border-strong)" : "url(#mWindArcGrad)"}
+        strokeWidth="8"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
         style={{
-          transform: `rotate(${angle}deg)`,
-          transformOrigin: "55px 52px",
+          transition: "stroke-dashoffset 0.72s cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-      >
-        <line
-          x1="55"
-          y1="52"
-          x2="55"
-          y2="20"
-          stroke={disabled ? "var(--m-border-strong)" : "var(--m-primary)"}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-      </g>
-      <circle
-        cx="55"
-        cy="52"
-        r="4.5"
-        fill="var(--m-surface)"
-        stroke={disabled ? "var(--m-border-strong)" : "var(--m-primary)"}
-        strokeWidth="2.2"
       />
     </svg>
   );
@@ -354,34 +282,6 @@ export default function SensorInstrumentDeck({
   const [viewMode, setViewMode] = useState<"instrument" | "stats">("instrument");
   const [windUnit, setWindUnit] = useState<"ms" | "kmh">("ms");
   const [copiedGps, setCopiedGps] = useState(false);
-
-  const recentRows = useMemo(() => rows.slice(-24), [rows]);
-
-  const tempSpark = useMemo(
-    () =>
-      recentRows
-        .map((r) => r.temperature)
-        .filter((v): v is number => isFiniteNumber(v)),
-    [recentRows]
-  );
-
-  const humSpark = useMemo(
-    () =>
-      recentRows
-        .map((r) => r.humidity)
-        .filter((v): v is number => isFiniteNumber(v)),
-    [recentRows]
-  );
-
-  const windSpark = useMemo(() => {
-    const calibrated = recentRows
-      .map((r) => r.wind_speed)
-      .filter((v): v is number => isFiniteNumber(v));
-    if (calibrated.length > 0) return calibrated;
-    return recentRows
-      .map((r) => r.anemometer_frequency)
-      .filter((v): v is number => isFiniteNumber(v));
-  }, [recentRows]);
 
   const periodStats = useMemo(() => {
     const temps = rows
@@ -544,7 +444,7 @@ export default function SensorInstrumentDeck({
                 <small>SHT31</small>
               </div>
             </div>
-            <a href="#historis" className="inst-jump">
+            <a href="/dashboard/charts" className="inst-jump">
               Grafik <ArrowDownRight size={13} />
             </a>
           </div>
@@ -610,8 +510,6 @@ export default function SensorInstrumentDeck({
                   </div>
                 </div>
               )}
-
-              <MiniSparkline values={tempSpark} color="#c2410c" />
 
               <div className="m-last-history">
                 <Clock size={12} />
@@ -689,8 +587,6 @@ export default function SensorInstrumentDeck({
                 </div>
               )}
 
-              <MiniSparkline values={humSpark} color="#1d4ed8" />
-
               <div className="m-last-history">
                 <Clock size={12} />
                 <span>
@@ -748,26 +644,24 @@ export default function SensorInstrumentDeck({
               </div>
 
               {viewMode === "instrument" ? (
-                <div className="pro-visual-row">
-                  <AnemometerDial
+                <div className="inst-arc-wrap">
+                  <SmoothWindArcGauge
                     ratio={windDisplayVal.ratio}
                     disabled={!isOnline || windDisplayVal.text === "—"}
                   />
-                  <div className="pro-visual-copy">
-                    <div className="pro-metric-num">
-                      <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
-                        {windDisplayVal.text}
-                      </strong>
-                      <span>{windDisplayVal.unit}</span>
-                    </div>
-                    <span className="pro-metric-pill">
-                      {!isOnline
-                        ? "Offline"
-                        : liveWindCalibrated !== null
-                        ? getBeaufortLabel(liveWindCalibrated)
-                        : "Pulse"}
-                    </span>
+                  <div className="inst-arc-readout">
+                    <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
+                      {windDisplayVal.text}
+                    </strong>
+                    <span>{windDisplayVal.unit}</span>
                   </div>
+                  <span className="pro-metric-pill" style={{ marginTop: 4 }}>
+                    {!isOnline
+                      ? "Offline"
+                      : liveWindCalibrated !== null
+                      ? getBeaufortLabel(liveWindCalibrated)
+                      : "Pulse"}
+                  </span>
                 </div>
               ) : (
                 <div className="inst-stats-mini">
@@ -799,8 +693,6 @@ export default function SensorInstrumentDeck({
                   </div>
                 </div>
               )}
-
-              <MiniSparkline values={windSpark} color="#146c43" />
 
               <div className="m-last-history">
                 <Clock size={12} />
