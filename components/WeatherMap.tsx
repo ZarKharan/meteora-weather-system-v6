@@ -192,89 +192,65 @@ function ZoomEarthCanvasLayer({
     };
     resize();
 
-    const particles = Array.from({ length: 160 }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      age: Math.floor(Math.random() * 80),
-      maxAge: 65 + Math.floor(Math.random() * 55),
-    }));
+    // Compute realistic local station coverage circle in screen pixels (~1.5 km radius, clamped for visibility)
+    const getCoverageCircle = () => {
+      const center = map.latLngToContainerPoint([stationLat, stationLng]);
+      // ~0.0135 deg lat ≈ 1.5 km
+      const edge = map.latLngToContainerPoint([stationLat + 0.0135, stationLng]);
+      const geoR = Math.hypot(edge.x - center.x, edge.y - center.y);
+      const radius = Math.max(46, Math.min(Math.min(w, h) * 0.42, geoR));
+      return { cx: center.x, cy: center.y, r: radius };
+    };
 
-    // Render smooth geo-anchored thermal or humidity field + subtle isolines
-    const renderScalarField = (phase: number) => {
+    const spawnInRadius = () => {
+      const { cx, cy, r } = getCoverageCircle();
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * r * 0.94;
+      return {
+        x: cx + Math.cos(angle) * dist,
+        y: cy + Math.sin(angle) * dist,
+        age: Math.floor(Math.random() * 55),
+        maxAge: 45 + Math.floor(Math.random() * 45),
+      };
+    };
+
+    const particles = Array.from({ length: 75 }, spawnInRadius);
+
+    // Render soft radial atmospheric zone strictly within station coverage radius
+    const renderLocalZone = (phase: number) => {
       ctx.clearRect(0, 0, w, h);
+      const { cx, cy, r } = getCoverageCircle();
       const isTemp = overlay === "temp";
-      const baseVal = isTemp
+      const val = isTemp
         ? isFiniteNumber(temp)
           ? temp
           : 29.0
         : isFiniteNumber(humidity)
         ? humidity
         : 75.0;
+      const [rr, gg, bb] = isTemp ? sampleTempRgb(val) : sampleHumRgb(val);
+      const pulse = 1 + 0.03 * Math.sin(phase);
+      const pr = r * pulse;
 
-      // Coarse offscreen raster upscaled smoothly via browser bilinear filtering
-      const cols = 48;
-      const rows = 30;
-      const off = document.createElement("canvas");
-      off.width = cols;
-      off.height = rows;
-      const octx = off.getContext("2d");
-      if (!octx) return;
+      const grad = ctx.createRadialGradient(cx, cy, pr * 0.08, cx, cy, pr);
+      grad.addColorStop(0, `rgba(${rr}, ${gg}, ${bb}, 0.50)`);
+      grad.addColorStop(0.55, `rgba(${rr}, ${gg}, ${bb}, 0.28)`);
+      grad.addColorStop(0.85, `rgba(${rr}, ${gg}, ${bb}, 0.10)`);
+      grad.addColorStop(1, `rgba(${rr}, ${gg}, ${bb}, 0)`);
 
-      const img = octx.createImageData(cols, rows);
-      const fieldVals = new Float32Array(cols * rows);
-
-      for (let r = 0; r < rows; r++) {
-        const py = (r / (rows - 1)) * h;
-        for (let c = 0; c < cols; c++) {
-          const px = (c / (cols - 1)) * w;
-          const ll = map.containerPointToLatLng([px, py]);
-          const dLat = ll.lat - stationLat;
-          const dLng = ll.lng - stationLng;
-          // Smooth meteorological mesoscale wave anchored to real lat/lng
-          const wave =
-            Math.sin(dLat * 4.2 + dLng * 3.1 + phase * 0.25) * 0.65 +
-            Math.cos(dLat * 2.4 - dLng * 5.0 - phase * 0.18) * 0.45;
-          const val = isTemp
-            ? baseVal + wave * 1.9 - dLat * 0.5
-            : Math.max(25, Math.min(100, baseVal + wave * 6.5 + dLat * 1.4));
-          fieldVals[r * cols + c] = val;
-          const [rr, gg, bb] = isTemp ? sampleTempRgb(val) : sampleHumRgb(val);
-          const idx = (r * cols + c) * 4;
-          img.data[idx] = rr;
-          img.data[idx + 1] = gg;
-          img.data[idx + 2] = bb;
-          img.data[idx + 3] = 112; // ~44% atmospheric translucency so satellite stays crisp
-        }
-      }
-
-      octx.putImageData(img, 0, 0);
       ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(off, 0, 0, w, h);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Subtle Zoom Earth white contour isolines
-      const interval = isTemp ? 1.5 : 8;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
-      ctx.lineWidth = 1;
-      for (let r = 0; r < rows - 1; r++) {
-        for (let c = 0; c < cols - 1; c++) {
-          const v00 = fieldVals[r * cols + c];
-          const v10 = fieldVals[r * cols + (c + 1)];
-          const v01 = fieldVals[(r + 1) * cols + c];
-          const b00 = Math.floor(v00 / interval);
-          const b10 = Math.floor(v10 / interval);
-          const b01 = Math.floor(v01 / interval);
-          if (b00 !== b10 || b00 !== b01) {
-            const x = (c / (cols - 1)) * w;
-            const y = (r / (rows - 1)) * h;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + (b00 !== b01 ? w / cols : 0), y + (b00 !== b10 ? h / rows : 0));
-            ctx.stroke();
-          }
-        }
-      }
+      // Subtle dashed radius boundary ring (1.5 km)
+      ctx.strokeStyle = `rgba(${rr}, ${gg}, ${bb}, 0.65)`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     };
 
@@ -285,37 +261,40 @@ function ZoomEarthCanvasLayer({
       if (playing) frame += 1;
 
       if (overlay === "temp" || overlay === "humidity") {
-        // Re-render smoothly at ~10fps when playing or on map move
-        if (frame % 6 === 0) {
-          renderScalarField(frame * 0.02);
+        if (frame % 4 === 0) {
+          renderLocalZone(frame * 0.04);
         }
       } else if (overlay === "wind") {
+        const { cx, cy, r } = getCoverageCircle();
         if (playing) {
           ctx.globalCompositeOperation = "destination-in";
-          ctx.fillStyle = "rgba(0, 0, 0, 0.90)";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
           ctx.fillRect(0, 0, w, h);
           ctx.globalCompositeOperation = "source-over";
 
           const fromDeg = isFiniteNumber(windDir) ? windDir : 90;
           const toRad = (((fromDeg + 180) % 360) - 90) * (Math.PI / 180);
-          const spd = isFiniteNumber(windSpeed) ? windSpeed : 1.0;
-          const zoomFactor = Math.max(0.75, Math.min(1.6, map.getZoom() / 10));
-          const v = Math.max(1.0, Math.min(4.8, (1.0 + spd * 0.55) * zoomFactor));
+          const spd = isFiniteNumber(windSpeed) ? windSpeed : 0.8;
+          const v = Math.max(0.8, Math.min(3.8, 0.8 + spd * 0.5));
           const vx = Math.cos(toRad) * v;
           const vy = Math.sin(toRad) * v;
+
+          ctx.save();
+          // Clip streamlines strictly inside station coverage circle
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.clip();
 
           ctx.strokeStyle =
             spd >= 6
               ? "rgba(253, 224, 71, 0.9)"
-              : "rgba(240, 249, 255, 0.88)";
+              : "rgba(224, 242, 254, 0.9)";
           ctx.lineWidth = spd >= 4 ? 1.8 : 1.35;
           ctx.lineCap = "round";
 
           for (const p of particles) {
-            const curlX = Math.sin((p.y + frame * 0.5) * 0.012) * 0.42;
-            const curlY = Math.cos((p.x + frame * 0.5) * 0.012) * 0.42;
-            const nx = p.x + vx + curlX;
-            const ny = p.y + vy + curlY;
+            const nx = p.x + vx + Math.sin((p.y + frame * 0.5) * 0.015) * 0.25;
+            const ny = p.y + vy + Math.cos((p.x + frame * 0.5) * 0.015) * 0.25;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(nx, ny);
@@ -323,18 +302,25 @@ function ZoomEarthCanvasLayer({
             p.x = nx;
             p.y = ny;
             p.age += 1;
-            if (
-              p.age > p.maxAge ||
-              p.x < -12 ||
-              p.x > w + 12 ||
-              p.y < -12 ||
-              p.y > h + 12
-            ) {
-              p.x = Math.random() * w;
-              p.y = Math.random() * h;
+            const d = Math.hypot(p.x - cx, p.y - cy);
+            if (p.age > p.maxAge || d > r * 0.98) {
+              const respawn = spawnInRadius();
+              p.x = respawn.x;
+              p.y = respawn.y;
               p.age = 0;
             }
           }
+          ctx.restore();
+
+          // Soft radius ring
+          ctx.save();
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
       }
 
@@ -343,14 +329,19 @@ function ZoomEarthCanvasLayer({
 
     const onMapMove = () => {
       if (overlay === "temp" || overlay === "humidity") {
-        renderScalarField(frame * 0.02);
+        renderLocalZone(frame * 0.04);
       } else {
         ctx.clearRect(0, 0, w, h);
+        for (const p of particles) {
+          const sp = spawnInRadius();
+          p.x = sp.x;
+          p.y = sp.y;
+        }
       }
     };
 
     if (overlay === "temp" || overlay === "humidity") {
-      renderScalarField(0);
+      renderLocalZone(0);
     }
 
     map.on("resize", resize);
@@ -716,20 +707,20 @@ export default function WeatherMap({
                 maxNativeZoom={18}
                 maxZoom={18}
               />
-              {/* Crisp city/road/border labels overlay like Zoom Earth Hybrid Satellite */}
+              {/* 100% Free Esri Labels & Boundaries (zero API key / zero watermark) */}
               <TileLayer
-                attribution="&copy; CARTO"
-                url="https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png"
+                attribution="Labels &copy; Esri"
+                url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
                 maxNativeZoom={18}
                 maxZoom={18}
                 zIndex={430}
-                opacity={0.92}
+                opacity={0.9}
               />
             </>
           ) : (
             <TileLayer
-              attribution="&copy; OpenStreetMap &copy; CARTO"
-              url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+              attribution="&copy; OpenStreetMap"
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               maxNativeZoom={18}
               maxZoom={18}
             />

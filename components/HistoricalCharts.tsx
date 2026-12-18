@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
+  ComposedChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -52,51 +51,46 @@ const RANGE_OPTIONS: Array<{ key: TimeRangeKey; label: string }> = [
   { key: "custom", label: "Kustom" },
 ];
 
-function uvBarColor(uv: number | null): string {
-  if (uv === null) return "#64748b";
-  if (uv < 3) return "#22c55e";
-  if (uv < 6) return "#eab308";
-  if (uv < 8) return "#f97316";
-  if (uv < 11) return "#ef4444";
-  return "#a855f7";
-}
-
-interface WindDotInput {
-  cx?: number;
-  cy?: number;
-  index?: number;
-  payload?: { wind_direction?: number | null };
-}
-
-function makeWindArrowDot(total: number) {
-  const step = Math.max(1, Math.floor(total / 14));
-  return function WindArrowDot(props: WindDotInput): ReactElement<SVGElement> {
-    const idx = props.index ?? 0;
-    const cx = props.cx;
-    const cy = props.cy;
-    const deg = props.payload?.wind_direction;
-    if (
-      typeof cx !== "number" ||
-      typeof cy !== "number" ||
-      !Number.isFinite(cx) ||
-      !Number.isFinite(cy) ||
-      idx % step !== 0 ||
-      !isFiniteNumber(deg)
-    ) {
-      return <g key={`wd-e-${idx}`} />;
-    }
-    // Wind blows FROM deg -> arrow points TOWARD (deg + 180)
-    const rot = (deg + 180) % 360;
-    return (
-      <g key={`wd-${idx}`} transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
-        <polygon
-          points="0,-6 4.5,5 0,2.5 -4.5,5"
-          fill="#e0f2fe"
-          stroke="#0284c7"
-          strokeWidth="0.8"
-        />
-      </g>
-    );
+function uvMeta(uv: number | null): { label: string; color: string; grad: string } {
+  if (uv === null) {
+    return {
+      label: "N/A",
+      color: "#64748b",
+      grad: "linear-gradient(180deg, #94a3b8 0%, #64748b 100%)",
+    };
+  }
+  if (uv < 3) {
+    return {
+      label: "Rendah",
+      color: "#22c55e",
+      grad: "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)",
+    };
+  }
+  if (uv < 6) {
+    return {
+      label: "Sedang",
+      color: "#eab308",
+      grad: "linear-gradient(180deg, #fde047 0%, #eab308 100%)",
+    };
+  }
+  if (uv < 8) {
+    return {
+      label: "Tinggi",
+      color: "#f97316",
+      grad: "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)",
+    };
+  }
+  if (uv < 11) {
+    return {
+      label: "Sangat Tinggi",
+      color: "#ef4444",
+      grad: "linear-gradient(180deg, #f87171 0%, #dc2626 100%)",
+    };
+  }
+  return {
+    label: "Ekstrem",
+    color: "#a855f7",
+    grad: "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)",
   };
 }
 
@@ -112,10 +106,10 @@ export default function HistoricalCharts({
   onExportCsv,
 }: HistoricalChartsProps) {
   const [activeTab, setActiveTab] = useState<ChartTab>("temp");
+  const [showGust, setShowGust] = useState(true);
 
   const chartData = useMemo(() => {
-    // Sample down to at most ~48 smooth points when 400 rows exist so bars & wind arrows stay crisp
-    const maxPts = activeTab === "uv" ? 28 : 48;
+    const maxPts = 44;
     const step = rows.length > maxPts ? Math.ceil(rows.length / maxPts) : 1;
     const sampled: TelemetryRow[] = [];
     for (let i = 0; i < rows.length; i += step) {
@@ -128,14 +122,27 @@ export default function HistoricalCharts({
       sampled.push(rows[rows.length - 1]);
     }
 
-    return sampled.map((r) => {
+    return sampled.map((r, idx) => {
       const dir = degreesToCompass16(r.wind_direction);
+      const speedMs = isFiniteNumber(r.wind_speed) ? r.wind_speed : null;
+      const speedKmh = speedMs !== null ? Number((speedMs * 3.6).toFixed(1)) : null;
+      // Estimate gust from local 3-point window peak or 1.3x sustained wind
+      const prevSpd = idx > 0 && isFiniteNumber(sampled[idx - 1].wind_speed) ? sampled[idx - 1].wind_speed! : speedMs;
+      const nextSpd = idx < sampled.length - 1 && isFiniteNumber(sampled[idx + 1].wind_speed) ? sampled[idx + 1].wind_speed! : speedMs;
+      const localPeakMs =
+        speedMs !== null
+          ? Math.max(speedMs, prevSpd ?? 0, nextSpd ?? 0) * 1.28 + 0.35
+          : null;
+      const gustKmh = localPeakMs !== null ? Number((localPeakMs * 3.6).toFixed(1)) : null;
+
       return {
         label: formatChartTime(r.created_at, range),
         fullTime: formatTimestamp(r.created_at),
         temperature: isFiniteNumber(r.temperature) ? r.temperature : null,
         humidity: isFiniteNumber(r.humidity) ? r.humidity : null,
-        wind_speed: isFiniteNumber(r.wind_speed) ? r.wind_speed : null,
+        wind_speed: speedMs,
+        wind_kmh: speedKmh,
+        wind_gust_kmh: gustKmh,
         wind_direction: isFiniteNumber(r.wind_direction) ? r.wind_direction : null,
         wind_code: dir ? `${dir.normalizedDegrees.toFixed(0)}° ${dir.code}` : "—",
         uv_index:
@@ -146,9 +153,27 @@ export default function HistoricalCharts({
             : null,
       };
     });
-  }, [rows, range, activeTab, uvCalibratedGlobal]);
+  }, [rows, range, uvCalibratedGlobal]);
+
+  // 10-12 evenly spaced points for MSN-style UV cards & Wind direction top strip
+  const slotPoints = useMemo(() => {
+    if (chartData.length <= 10) return chartData;
+    const out: typeof chartData = [];
+    const target = 10;
+    for (let i = 0; i < target; i++) {
+      const idx = Math.round((i * (chartData.length - 1)) / (target - 1));
+      out.push(chartData[idx]);
+    }
+    return out;
+  }, [chartData]);
 
   const latest = chartData[chartData.length - 1] ?? null;
+  const maxWindKmh = useMemo(() => {
+    const vals = chartData
+      .map((d) => d.wind_gust_kmh ?? d.wind_kmh ?? 0)
+      .filter((n) => Number.isFinite(n));
+    return vals.length ? Math.max(...vals) : 0;
+  }, [chartData]);
 
   const summarySentence = useMemo(() => {
     if (!latest) return "Menunggu data telemetry dari ESP32.";
@@ -172,15 +197,14 @@ export default function HistoricalCharts({
     if (activeTab === "uv") {
       const u = latest.uv_index;
       if (u === null) return "Data radiasi UV belum tersedia.";
-      const cat = u < 3 ? "Rendah" : u < 6 ? "Sedang" : u < 8 ? "Tinggi" : "Sangat Tinggi";
-      return `Indeks UV saat ini ${u.toFixed(1)} (${cat}).`;
+      const meta = uvMeta(u);
+      return `Indeks UV saat ini ${u.toFixed(1)} (${meta.label}).`;
     }
-    return `Kecepatan angin saat ini ${latest.wind_speed?.toFixed(2) ?? "0.00"} m/s · Arah ${latest.wind_code}.`;
+    return `Kecepatan angin saat ini ${latest.wind_kmh?.toFixed(1) ?? "0.0"} km/j (${latest.wind_speed?.toFixed(2) ?? "0.00"} m/s) · Arah ${latest.wind_code}.`;
   }, [activeTab, chartData, latest]);
 
   return (
     <section className="m-panel msn-chart-panel" id="historis">
-      {/* Top MSN/Apple Weather Tab Bar + Range Controls */}
       <div className="msn-chart-topbar">
         <div className="msn-chart-tabs" role="tablist" aria-label="Pilih grafik sensor">
           <button
@@ -276,6 +300,154 @@ export default function HistoricalCharts({
         <div className="m-empty-box">
           <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
         </div>
+      ) : activeTab === "uv" ? (
+        /* MSN Weather Vertical-Pill UV Strip Cards */
+        <div className="msn-uv-strip" role="list" aria-label="Riwayat indeks UV">
+          {slotPoints.map((pt, idx) => {
+            const val = pt.uv_index;
+            const meta = uvMeta(val);
+            const pct = val !== null ? Math.max(10, Math.min(100, (val / 12) * 100)) : 0;
+            const isLatest = idx === slotPoints.length - 1;
+            return (
+              <article
+                key={`uv-card-${idx}`}
+                role="listitem"
+                className={`msn-uv-card ${isLatest ? "is-current" : ""}`}
+                title={pt.fullTime}
+              >
+                <div className="msn-uv-card-head">
+                  <span className="msn-uv-time">{pt.label}</span>
+                  {isLatest && <span className="msn-uv-tag">Terbaru</span>}
+                </div>
+                <div className="msn-uv-card-body">
+                  <div className="msn-uv-left">
+                    <strong className="msn-uv-num">
+                      {val !== null ? val.toFixed(val >= 10 ? 0 : 1) : "—"}
+                    </strong>
+                    <span className="msn-uv-cat">{meta.label}</span>
+                  </div>
+                  <div className="msn-uv-tube" aria-hidden="true">
+                    <div
+                      className="msn-uv-fill"
+                      style={{ height: `${pct}%`, background: meta.grad }}
+                    />
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : activeTab === "wind" ? (
+        /* MSN Weather Wind Chart with Top Direction Arrow Strip + Gust Toggle + Status Bar */
+        <div className="msn-wind-panel">
+          <div className="msn-wind-header">
+            <span className="msn-wind-title">Angin</span>
+            <label className="msn-gust-toggle">
+              <input
+                type="checkbox"
+                checked={showGust}
+                onChange={(e) => setShowGust(e.target.checked)}
+              />
+              <span className="msn-toggle-track" />
+              <span>Embusan angin</span>
+            </label>
+          </div>
+
+          <div className="msn-wind-arrow-strip" aria-label="Arah angin per waktu">
+            {slotPoints.map((pt, idx) => {
+              const deg = pt.wind_direction;
+              const rot = isFiniteNumber(deg) ? (deg + 180) % 360 : 0;
+              return (
+                <div key={`wa-${idx}`} className="msn-wind-slot" title={`${pt.fullTime} · ${pt.wind_code}`}>
+                  <span className="msn-wind-slot-time">{pt.label}</span>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    className="msn-wind-arrow-svg"
+                    style={{
+                      transform: `rotate(${rot}deg)`,
+                      opacity: isFiniteNumber(deg) ? 1 : 0.25,
+                    }}
+                  >
+                    <polygon points="8,1 13,14 8,10.6 3,14" fill="currentColor" />
+                  </svg>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="msn-chart-stage">
+            <ResponsiveContainer width="100%" height={240}>
+              <ComposedChart data={chartData} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+                <defs>
+                  <linearGradient id="msnWindFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#60a5fa" stopOpacity={0.62} />
+                    <stop offset="65%" stopColor="#3b82f6" stopOpacity={0.2} />
+                    <stop offset="100%" stopColor="#1e3a8a" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 4" stroke="var(--m-chart-grid)" vertical={false} />
+                <XAxis dataKey="label" hide />
+                <YAxis
+                  tick={{ fill: "var(--m-text-muted)", fontSize: 11 }}
+                  unit=" km/j"
+                  domain={[0, (max: number) => Math.max(20, Math.ceil(max / 10) * 10)]}
+                  width={56}
+                />
+                <Tooltip
+                  labelFormatter={(_, payload) => {
+                    const p = payload?.[0]?.payload;
+                    return p ? `${p.fullTime} · Arah ${p.wind_code}` : "";
+                  }}
+                  formatter={(v: unknown, name: unknown) => [
+                    typeof v === "number" ? `${v.toFixed(1)} km/j` : "—",
+                    name === "wind_gust_kmh" ? "Embusan angin" : "Kecepatan angin",
+                  ]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="wind_kmh"
+                  name="wind_kmh"
+                  stroke="#60a5fa"
+                  strokeWidth={2}
+                  fill="url(#msnWindFill)"
+                  connectNulls={false}
+                  animationDuration={600}
+                />
+                {showGust && (
+                  <Line
+                    type="monotone"
+                    dataKey="wind_gust_kmh"
+                    name="wind_gust_kmh"
+                    stroke="#93c5fd"
+                    strokeWidth={1.8}
+                    dot={false}
+                    connectNulls={false}
+                    animationDuration={600}
+                  />
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="msn-wind-alert-bar">
+            {maxWindKmh >= 35
+              ? `Peringatan angin kencang aktif (puncak ${maxWindKmh.toFixed(1)} km/j)`
+              : "Tidak ada peringatan cuaca buruk yang aktif"}
+          </div>
+
+          <div className="msn-wind-legend">
+            <span>
+              <i className="msn-dot-wind" /> Kecepatan angin
+            </span>
+            {showGust && (
+              <span>
+                <i className="msn-line-gust" /> Embusan angin
+              </span>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="msn-chart-stage">
           <ResponsiveContainer width="100%" height={290}>
@@ -311,7 +483,7 @@ export default function HistoricalCharts({
                   animationEasing="ease-out"
                 />
               </AreaChart>
-            ) : activeTab === "hum" ? (
+            ) : (
               <AreaChart data={chartData} margin={{ top: 14, right: 16, left: 0, bottom: 4 }}>
                 <defs>
                   <linearGradient id="msnHumGrad" x1="0" y1="0" x2="0" y2="1">
@@ -338,69 +510,6 @@ export default function HistoricalCharts({
                   stroke="#38bdf8"
                   strokeWidth={2.8}
                   fill="url(#msnHumGrad)"
-                  connectNulls={false}
-                  animationDuration={650}
-                  animationEasing="ease-out"
-                />
-              </AreaChart>
-            ) : activeTab === "uv" ? (
-              <BarChart data={chartData} margin={{ top: 14, right: 16, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 4" stroke="var(--m-chart-grid)" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "var(--m-text-muted)", fontSize: 11 }} minTickGap={22} />
-                <YAxis
-                  tick={{ fill: "var(--m-text-muted)", fontSize: 11 }}
-                  domain={[0, 12]}
-                  width={36}
-                />
-                <Tooltip
-                  labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
-                  formatter={(v: unknown) => [typeof v === "number" ? `UV ${v.toFixed(1)}` : "—", "Indeks UV"]}
-                />
-                <Bar
-                  dataKey="uv_index"
-                  radius={[6, 6, 0, 0]}
-                  maxBarSize={26}
-                  animationDuration={650}
-                  animationEasing="ease-out"
-                >
-                  {chartData.map((entry, idx) => (
-                    <Cell key={`uv-cell-${idx}`} fill={uvBarColor(entry.uv_index)} />
-                  ))}
-                </Bar>
-              </BarChart>
-            ) : (
-              <AreaChart data={chartData} margin={{ top: 16, right: 16, left: 0, bottom: 4 }}>
-                <defs>
-                  <linearGradient id="msnWindGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#7dd3fc" stopOpacity={0.62} />
-                    <stop offset="65%" stopColor="#38bdf8" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="#38bdf8" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 4" stroke="var(--m-chart-grid)" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "var(--m-text-muted)", fontSize: 11 }} minTickGap={26} />
-                <YAxis
-                  tick={{ fill: "var(--m-text-muted)", fontSize: 11 }}
-                  unit=" m/s"
-                  width={54}
-                />
-                <Tooltip
-                  labelFormatter={(_, payload) => {
-                    const p = payload?.[0]?.payload;
-                    return p ? `${p.fullTime} · Arah ${p.wind_code}` : "";
-                  }}
-                  formatter={(v: unknown) => [
-                    typeof v === "number" ? `${v.toFixed(2)} m/s` : "—",
-                    "Kecepatan Angin",
-                  ]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="wind_speed"
-                  stroke="#93c5fd"
-                  strokeWidth={2.6}
-                  fill="url(#msnWindGrad)"
-                  dot={makeWindArrowDot(chartData.length)}
                   connectNulls={false}
                   animationDuration={650}
                   animationEasing="ease-out"
