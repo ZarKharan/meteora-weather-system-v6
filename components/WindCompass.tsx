@@ -196,17 +196,11 @@ export default function WindCompass({
             </p>
           </div>
         ) : info ? (
-          <>
-            <div className="m-compass-readout">
-              <strong>{info.normalizedDegrees.toFixed(0)}°</strong>
-              <span className="m-compass-code">{info.code}</span>
-              <span className="m-compass-name">{info.labelId}</span>
-            </div>
-            <p className="m-compass-sub">
-              {info.normalizedDegrees.toFixed(1)}° → {info.code} ({info.labelId}{" "}
-              / {info.labelEn})
-            </p>
-          </>
+          <div className="m-compass-readout">
+            <strong>{info.normalizedDegrees.toFixed(0)}°</strong>
+            <span className="m-compass-code">{info.code}</span>
+            <span className="m-compass-name">{info.labelId}</span>
+          </div>
         ) : (
           <div className="m-empty-inline">
             <strong>—</strong>

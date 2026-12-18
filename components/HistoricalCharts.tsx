@@ -127,11 +127,8 @@ export default function HistoricalCharts({
     <section className="m-panel" id="historis">
       <div className="m-panel-head m-panel-head-wrap">
         <div>
-          <h2>Analitik Historis Telemetry</h2>
-          <p>
-            Grafik pengukuran aktual dari Supabase ({rows.length} rekaman pada
-            rentang terpilih). Titik kosong tidak diinterpolasi.
-          </p>
+          <h2>Grafik & Tren Sensor</h2>
+          <p>{rows.length} rekaman telemetry aktual dari Supabase</p>
         </div>
 
         <div className="m-history-controls">
@@ -233,20 +230,26 @@ export default function HistoricalCharts({
                       type="monotone"
                       dataKey="temperature"
                       name="Suhu (°C)"
-                      stroke="#c2410c"
-                      strokeWidth={2}
+                      stroke="#ea580c"
+                      strokeWidth={2.2}
                       dot={chartData.length <= 30}
                       connectNulls={false}
+                      isAnimationActive={true}
+                      animationDuration={650}
+                      animationEasing="ease-out"
                     />
                     <Line
                       yAxisId="hum"
                       type="monotone"
                       dataKey="humidity"
                       name="Kelembapan (%RH)"
-                      stroke="#1d4ed8"
-                      strokeWidth={2}
+                      stroke="#2563eb"
+                      strokeWidth={2.2}
                       dot={chartData.length <= 30}
                       connectNulls={false}
+                      isAnimationActive={true}
+                      animationDuration={650}
+                      animationEasing="ease-out"
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -302,10 +305,13 @@ export default function HistoricalCharts({
                           ? "Kecepatan Angin (m/s)"
                           : "Frekuensi Pulsa (Hz)"
                       }
-                      stroke="#146c43"
-                      strokeWidth={2}
+                      stroke="#10b981"
+                      strokeWidth={2.2}
                       dot={chartData.length <= 30}
                       connectNulls={false}
+                      isAnimationActive={true}
+                      animationDuration={650}
+                      animationEasing="ease-out"
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -427,10 +433,13 @@ export default function HistoricalCharts({
                       type="monotone"
                       dataKey="uv_index"
                       name="Indeks UV"
-                      stroke="#7e22ce"
-                      strokeWidth={2}
+                      stroke="#9333ea"
+                      strokeWidth={2.2}
                       dot={chartData.length <= 30}
                       connectNulls={false}
+                      isAnimationActive={true}
+                      animationDuration={650}
+                      animationEasing="ease-out"
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -462,10 +471,13 @@ export default function HistoricalCharts({
                       type="monotone"
                       dataKey="uv_voltage"
                       name="Tegangan UV (V)"
-                      stroke="#7e22ce"
-                      strokeWidth={2}
+                      stroke="#9333ea"
+                      strokeWidth={2.2}
                       dot={chartData.length <= 30}
                       connectNulls={false}
+                      isAnimationActive={true}
+                      animationDuration={650}
+                      animationEasing="ease-out"
                     />
                   </LineChart>
                 </ResponsiveContainer>

@@ -56,10 +56,7 @@ export default function DeviceStatus({
       <div className="m-panel-head">
         <div>
           <h2>Status Perangkat · {status.deviceId}</h2>
-          <p>
-            Status aktual berdasarkan heartbeat dan telemetry Supabase (ambang
-            offline {DEVICE_ONLINE_TIMEOUT_SEC} detik).
-          </p>
+          <p>Koneksi & kesehatan sensor real-time</p>
         </div>
         <span className={`m-badge ${deviceBadgeClass}`}>
           <i className="m-badge-dot" />
@@ -92,60 +89,54 @@ export default function DeviceStatus({
       <div className="m-status-grid">
         <article className="m-status-tile">
           <div className="m-status-tile-top">
-            <span>ESP32 Controller</span>
+            <span>Controller</span>
             <Cpu size={16} />
           </div>
           <strong className={status.online ? "text-ok" : "text-muted"}>
             {status.online ? "Online" : "Offline"}
           </strong>
-          <small>
-            Heartbeat: {formatRelativeAge(status.heartbeatAgeSec)}
-            {status.lastEventAt
-              ? ` (${formatTimestamp(status.lastEventAt)})`
-              : ""}
-          </small>
+          <small>{formatRelativeAge(status.heartbeatAgeSec)}</small>
         </article>
 
         <article className="m-status-tile">
           <div className="m-status-tile-top">
-            <span>Koneksi Wi-Fi</span>
+            <span>Wi-Fi</span>
             {status.wifiConnected ? <Wifi size={16} /> : <WifiOff size={16} />}
           </div>
           <strong className={status.wifiConnected ? "text-ok" : "text-muted"}>
-            {status.wifiConnected ? "Terhubung" : "Tidak Terhubung"}
+            {status.wifiConnected ? "Terhubung" : "Terputus"}
           </strong>
           <small>
             {status.online
               ? status.wifiConnected
                 ? status.wifiSsid
-                  ? `SSID: ${status.wifiSsid}${
-                      status.wifiRssi !== null ? ` (${status.wifiRssi} dBm)` : ""
+                  ? `${status.wifiSsid}${
+                      status.wifiRssi !== null ? ` · ${status.wifiRssi} dBm` : ""
                     }`
-                  : "ESP32 melaporkan Wi-Fi aktif"
-                : "Wi-Fi dilaporkan terputus"
-              : EMPTY_MESSAGES.deviceOffline}
+                  : "Wi-Fi aktif"
+                : "Wi-Fi terputus"
+              : "Offline"}
           </small>
         </article>
 
         <article className="m-status-tile">
           <div className="m-status-tile-top">
-            <span>Penerimaan Data</span>
+            <span>Telemetry</span>
             <Radio size={16} />
           </div>
           <strong className={status.receivingData ? "text-ok" : "text-muted"}>
-            {status.receivingData ? "Aktif Menerima" : "Tidak Menerima"}
+            {status.receivingData ? "Aktif" : "Menunggu"}
           </strong>
           <small>
-            Data terakhir:{" "}
             {status.lastDataAt
-              ? formatTimestamp(status.lastDataAt)
-              : "Belum ada"}
+              ? formatTimestamp(status.lastDataAt, false)
+              : "Belum ada data"}
           </small>
         </article>
 
         <article className="m-status-tile m-status-tile-battery">
           <div className="m-status-tile-top">
-            <span>Status Baterai</span>
+            <span>Baterai</span>
             <Battery size={16} />
           </div>
           <BatteryTileContent
@@ -159,7 +150,7 @@ export default function DeviceStatus({
 
       <div className="m-sensor-health-bar">
         <span className="m-sensor-health-label">
-          {status.online ? "Ketersediaan Sensor:" : "Sensor (Perangkat Offline):"}
+          {status.online ? "Sensor:" : "Sensor (Offline):"}
         </span>
         <div className="m-sensor-pills">
           {sensorItems.map((item) => {

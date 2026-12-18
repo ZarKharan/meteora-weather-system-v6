@@ -3178,6 +3178,316 @@ html[data-theme="dark"] .m-live-pill.is-live {
   }
 }
 
+/* ==========================================================================
+   METEORA — Precision Meteorological Observatory (Anti-Slop + Motion Polish)
+   Scoped cleanly to Dashboard (.m-shell) so Landing & Login remain untouched.
+   ========================================================================== */
+
+:root {
+  --m-bg: #f5f7f6;
+  --m-surface: #ffffff;
+  --m-surface-2: #f8faf9;
+  --m-border: rgba(16, 42, 67, 0.09);
+  --m-border-strong: rgba(16, 42, 67, 0.16);
+  --m-text: #0f1f1a;
+  --m-text-muted: #5b6e67;
+  --m-primary: #0f6e49;
+  --m-primary-dark: #0a5236;
+  --m-primary-soft: rgba(15, 110, 73, 0.1);
+  --m-chart-grid: rgba(16, 42, 67, 0.08);
+  --m-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-theme="dark"] {
+  --m-bg: #090d0c;
+  --m-surface: #101614;
+  --m-surface-2: #151e1b;
+  --m-border: rgba(255, 255, 255, 0.075);
+  --m-border-strong: rgba(255, 255, 255, 0.14);
+  --m-text: #eef4f1;
+  --m-text-muted: #8ea39a;
+  --m-primary: #10b981;
+  --m-primary-dark: #059669;
+  --m-primary-soft: rgba(16, 185, 129, 0.12);
+  --m-chart-grid: rgba(255, 255, 255, 0.07);
+}
+
+/* Precision Typography */
+.m-shell {
+  font-family: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.m-shell h1,
+.m-shell h2,
+.m-shell h3 {
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+/* Tabular Monospace for ALL live telemetry numbers so 1s updates never jitter */
+.m-shell .m-status-tile strong,
+.m-shell .inst-arc-readout strong,
+.m-shell .inst-ring-readout strong,
+.m-shell .inst-uv-main strong,
+.m-shell .inst-gps-coords strong,
+.m-shell .inst-compass-readout strong,
+.m-shell .m-compass-readout strong,
+.m-shell .m-uv-score strong,
+.m-shell .m-sub-tech-row strong,
+.m-shell .m-gps-footer strong,
+.m-shell .history-table-wrap td,
+.m-shell .m-tech-list dd {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Refined Surfaces & Hairline Elevation */
+.m-shell .m-topbar {
+  background: color-mix(in srgb, var(--m-surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--m-border);
+}
+
+.m-shell .m-sidebar {
+  background: var(--m-surface);
+  border-right: 1px solid var(--m-border);
+}
+
+.m-shell .m-panel,
+.m-shell .inst-module {
+  border-radius: 14px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.22s var(--m-ease-out), transform 0.24s var(--m-ease-out), box-shadow 0.24s var(--m-ease-out);
+  animation: mRevealUp 0.45s var(--m-ease-out) both;
+}
+
+.m-shell .m-panel:hover,
+.m-shell .inst-module:hover {
+  border-color: var(--m-border-strong);
+}
+
+.m-shell .m-status-tile {
+  border-radius: 11px;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface-2);
+  transition: border-color 0.2s var(--m-ease-out), transform 0.2s var(--m-ease-out), background 0.2s ease;
+}
+
+.m-shell .m-status-tile:hover {
+  border-color: var(--m-border-strong);
+  transform: translateY(-1px);
+}
+
+/* Smooth Instrument Physics for Compass Needle, Gauges & UV Marker */
+.m-shell .inst-arc-svg path,
+.m-shell .inst-ring-svg circle {
+  transition: stroke-dashoffset 0.65s var(--m-ease-out), stroke 0.3s ease;
+}
+
+.m-shell .m-compass-svg g,
+.m-shell .inst-compass-svg g {
+  transition: transform 0.65s var(--m-ease-out);
+}
+
+.m-shell .inst-uv-marker {
+  transition: left 0.55s var(--m-ease-out);
+}
+
+/* Tactile Interactive Controls (8-state focus-visible + active feedback) */
+.m-shell .m-nav-link {
+  border-radius: 9px;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s var(--m-ease-out);
+}
+
+.m-shell .m-nav-link:hover {
+  transform: translateX(2px);
+}
+
+.m-shell .m-btn,
+.m-shell .m-icon-btn,
+.m-shell .m-segmented button {
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s var(--m-ease-out), box-shadow 0.16s ease;
+}
+
+.m-shell .m-btn:active,
+.m-shell .m-icon-btn:active,
+.m-shell .m-floating-ai-fab:active {
+  transform: scale(0.97);
+}
+
+.m-shell button:focus-visible,
+.m-shell a:focus-visible,
+.m-shell input:focus-visible,
+.m-shell select:focus-visible {
+  outline: 2px solid var(--m-primary);
+  outline-offset: 2px;
+}
+
+/* Subtle Live Breathing Pulse */
+@keyframes mLivePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes mRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.m-live-pill.is-live .m-live-pill-dot,
+.m-badge.online .m-badge-dot,
+.m-status-dot.online {
+  animation: mLivePulse 2.4s ease-in-out infinite;
+}
+
+/* Staggered reveal rhythm for main content panels */
+.m-content > *:nth-child(1) { animation-delay: 0ms; }
+.m-content > *:nth-child(2) { animation-delay: 45ms; }
+.m-content > *:nth-child(3) { animation-delay: 90ms; }
+.m-content > *:nth-child(4) { animation-delay: 135ms; }
+.m-content > *:nth-child(5) { animation-delay: 180ms; }
+
+/* Respect user accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+  .m-shell *,
+  .m-shell *::before,
+  .m-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Bespoke Pro Weather Instruments (Thermometer, Liquid Droplet, Anemometer Dial, Compass) */
+.m-shell .inst-module {
+  display: flex;
+  flex-direction: column;
+}
+
+.m-shell .inst-dual-split {
+  flex: 1;
+  align-items: stretch;
+}
+
+.m-shell .inst-sub-gauge {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.m-shell .inst-arc-wrap,
+.m-shell .inst-mini-compass-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.pro-visual-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 4px;
+}
+
+.pro-visual-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pro-thermo-svg {
+  width: 36px;
+  height: 74px;
+  flex-shrink: 0;
+}
+
+.pro-drop-svg {
+  width: 58px;
+  height: 72px;
+  flex-shrink: 0;
+}
+
+.pro-anem-svg {
+  width: 96px;
+  height: 68px;
+  flex-shrink: 0;
+}
+
+.pro-svg-smooth,
+.pro-water-level,
+.pro-anem-needle,
+.pro-compass-needle {
+  transition: all 0.65s var(--m-ease-out);
+}
+
+@keyframes proWaveSlide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-30px); }
+}
+
+.pro-water-wave {
+  animation: proWaveSlide 3.2s linear infinite;
+}
+
+.pro-water-wave-back {
+  animation: proWaveSlide 4.8s linear infinite reverse;
+}
+
+.pro-metric-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.pro-metric-num strong {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 27px;
+  line-height: 1.05;
+  font-weight: 700;
+  color: var(--m-text);
+  letter-spacing: -0.03em;
+}
+
+.pro-metric-num span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+}
+
+.pro-metric-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
 
 /* =====================================================
  * Battery Visual UI (Topbar Pill, Status Tile & Instrument Deck)
