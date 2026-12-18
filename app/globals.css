@@ -4479,3 +4479,156 @@ html[data-theme="dark"] .m-live-pill.is-live {
   color: rgba(159, 181, 201, 0.72);
   text-align: center;
 }
+
+/* ==========================================================================
+   Elegant Glass Sidebar Polish + Custom Slim Scrollbar + MSN Tabbed Charts
+   ========================================================================== */
+
+/* Ultra-slim translucent sidebar scrollbar (no chunky gray Windows bar) */
+.m-shell .m-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+.m-shell .m-sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.m-shell .m-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.m-shell .m-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+}
+
+.m-shell .m-sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.5);
+}
+
+.m-shell .m-nav-group {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--m-text-muted);
+  opacity: 0.72;
+  margin-top: 14px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+}
+
+.m-shell .m-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--m-text-muted);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s var(--m-ease-out);
+}
+
+.m-shell .m-nav-link:hover {
+  background: var(--m-surface-2);
+  color: var(--m-text);
+  transform: translateX(3px);
+}
+
+.m-shell .m-nav-link.active {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.06) 100%);
+  color: var(--m-text);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.28);
+}
+
+.m-shell .m-nav-link.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--m-primary);
+}
+
+/* MSN / Apple Weather Unified Tabbed Chart Console */
+.msn-chart-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--m-border);
+}
+
+.msn-chart-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.msn-chart-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--m-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s var(--m-ease-out);
+}
+
+.msn-chart-tabs button:hover {
+  background: var(--m-surface-2);
+  color: var(--m-text);
+}
+
+.msn-chart-tabs button.active.tone-temp {
+  background: #facc15;
+  color: #111827;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.35);
+}
+
+.msn-chart-tabs button.active.tone-hum {
+  background: #38bdf8;
+  color: #0b1929;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+}
+
+.msn-chart-tabs button.active.tone-uv {
+  background: #f59e0b;
+  color: #111827;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+}
+
+.msn-chart-tabs button.active.tone-wind {
+  background: #facc15;
+  color: #111827;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.35);
+}
+
+.msn-chart-summary {
+  margin: 12px 0 10px;
+  font-size: 13px;
+  color: var(--m-text);
+  font-weight: 500;
+}
+
+.msn-chart-stage {
+  width: 100%;
+  min-height: 290px;
+}

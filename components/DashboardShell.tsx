@@ -283,19 +283,6 @@ export default function DashboardShell({
             >
               <Menu size={18} />
             </button>
-            <button
-              type="button"
-              className="m-icon-btn m-collapse-btn"
-              onClick={() => setCollapsed((c) => !c)}
-              aria-label={collapsed ? "Tampilkan sidebar" : "Ciutkan sidebar"}
-              title={collapsed ? "Tampilkan sidebar" : "Ciutkan sidebar"}
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={17} />
-              ) : (
-                <PanelLeftClose size={17} />
-              )}
-            </button>
             <div className="m-topbar-title">
               <h1>{title}</h1>
               <p>{subtitle}</p>

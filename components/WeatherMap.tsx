@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -17,6 +17,8 @@ import {
   Pause,
   Play,
   Satellite,
+  Thermometer,
+  Wind,
 } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
@@ -28,7 +30,7 @@ import {
   isFiniteNumber,
 } from "@/lib/telemetry/utils";
 
-type OverlayMode = "radar" | "clouds" | "none";
+type OverlayMode = "radar" | "clouds" | "wind" | "temp" | "none";
 type BaseMapMode = "satellite" | "street";
 
 interface WeatherFrame {
@@ -46,7 +48,7 @@ interface WeatherMapProps {
 function MapViewportSync({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
   useEffect(() => {
-    map.setView([lat, lng], map.getZoom() < 8 ? 10 : map.getZoom(), {
+    map.setView([lat, lng], map.getZoom() < 8 ? 11 : map.getZoom(), {
       animate: true,
     });
     const t = window.setTimeout(() => map.invalidateSize(), 150);
@@ -64,6 +66,149 @@ function formatFrameTimeWib(unixSec: number): string {
       hour12: false,
     })
     .replace(/\./g, ":");
+}
+
+/**
+ * Smooth animated Canvas overlay for Wind streamlines & Temperature atmospheric tint.
+ */
+function MapCanvasAnimation({
+  overlay,
+  playing,
+  windSpeed,
+  windDir,
+  temp,
+}: {
+  overlay: OverlayMode;
+  playing: boolean;
+  windSpeed: number | null;
+  windDir: number | null;
+  temp: number | null;
+}) {
+  const map = useMap();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (overlay !== "wind" && overlay !== "temp") return;
+
+    const container = map.getContainer();
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText =
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:415;";
+    container.appendChild(canvas);
+    canvasRef.current = canvas;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      canvas.remove();
+      return;
+    }
+
+    let w = container.clientWidth || 640;
+    let h = container.clientHeight || 380;
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = container.clientWidth || 640;
+      h = container.clientHeight || 380;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    const particles = Array.from({ length: 120 }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      age: Math.floor(Math.random() * 70),
+      maxAge: 55 + Math.floor(Math.random() * 55),
+    }));
+
+    let raf = 0;
+    let frame = 0;
+
+    const draw = () => {
+      if (playing) frame += 1;
+
+      if (overlay === "temp") {
+        ctx.clearRect(0, 0, w, h);
+        const t = isFiniteNumber(temp) ? temp : 29;
+        const pulse = 0.04 * Math.sin(frame * 0.03);
+        const topCol =
+          t < 24
+            ? `rgba(56, 189, 248, ${0.26 + pulse})`
+            : t < 30
+            ? `rgba(250, 204, 21, ${0.25 + pulse})`
+            : t < 34
+            ? `rgba(249, 115, 22, ${0.3 + pulse})`
+            : `rgba(239, 68, 68, ${0.34 + pulse})`;
+        const botCol =
+          t < 24
+            ? "rgba(14, 165, 233, 0.14)"
+            : t < 30
+            ? "rgba(245, 158, 11, 0.14)"
+            : "rgba(234, 88, 12, 0.16)";
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, topCol);
+        g.addColorStop(1, botCol);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      } else if (overlay === "wind" && playing) {
+        ctx.globalCompositeOperation = "destination-in";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.88)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = "source-over";
+
+        const fromDeg = isFiniteNumber(windDir) ? windDir : 90;
+        const toRad = (((fromDeg + 180) % 360) - 90) * (Math.PI / 180);
+        const spd = isFiniteNumber(windSpeed) ? windSpeed : 0.8;
+        const v = Math.max(0.9, Math.min(4.5, 0.9 + spd * 0.55));
+        const vx = Math.cos(toRad) * v;
+        const vy = Math.sin(toRad) * v;
+
+        ctx.strokeStyle = "rgba(224, 242, 254, 0.85)";
+        ctx.lineWidth = spd >= 4 ? 1.9 : 1.4;
+        ctx.lineCap = "round";
+
+        for (const p of particles) {
+          const nx = p.x + vx + Math.sin((p.y + frame * 0.6) * 0.014) * 0.3;
+          const ny = p.y + vy + Math.cos((p.x + frame * 0.6) * 0.014) * 0.3;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
+          p.x = nx;
+          p.y = ny;
+          p.age += 1;
+          if (
+            p.age > p.maxAge ||
+            p.x < -10 ||
+            p.x > w + 10 ||
+            p.y < -10 ||
+            p.y > h + 10
+          ) {
+            p.x = Math.random() * w;
+            p.y = Math.random() * h;
+            p.age = 0;
+          }
+        }
+      }
+
+      raf = window.requestAnimationFrame(draw);
+    };
+
+    const clearOnMove = () => ctx.clearRect(0, 0, w, h);
+    map.on("resize", resize);
+    map.on("move zoom", clearOnMove);
+    raf = window.requestAnimationFrame(draw);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      map.off("resize", resize);
+      map.off("move zoom", clearOnMove);
+      canvas.remove();
+      canvasRef.current = null;
+    };
+  }, [map, overlay, playing, windSpeed, windDir, temp]);
+
+  return null;
 }
 
 export default function WeatherMap({
@@ -127,7 +272,6 @@ export default function WeatherMap({
       ? cloudFrames
       : [];
 
-  // Animate real cloud / rain radar frames continuously (like Zoom Earth / Apple Weather)
   useEffect(() => {
     if (!playing || activeFrames.length <= 1) return;
     const id = window.setInterval(() => {
@@ -200,6 +344,20 @@ export default function WeatherMap({
           </button>
           <button
             type="button"
+            className={overlay === "wind" ? "active" : ""}
+            onClick={() => setOverlay("wind")}
+          >
+            <Wind size={13} /> Angin
+          </button>
+          <button
+            type="button"
+            className={overlay === "temp" ? "active" : ""}
+            onClick={() => setOverlay("temp")}
+          >
+            <Thermometer size={13} /> Suhu
+          </button>
+          <button
+            type="button"
             className={overlay === "none" ? "active" : ""}
             onClick={() => setOverlay("none")}
           >
@@ -209,7 +367,6 @@ export default function WeatherMap({
       </div>
 
       <div className="aw-map-frame">
-        {/* Floating Basemap Toggle (Top-Right) */}
         <div className="aw-map-basemap-pill">
           <button
             type="button"
@@ -229,8 +386,8 @@ export default function WeatherMap({
           </button>
         </div>
 
-        {/* Bottom-Center Animated Radar/Cloud Timeline Pill (Zoom Earth style) */}
-        {activeFrames.length > 0 && currentFrame && (
+        {/* Bottom-Center Animated Status & Play/Pause Pill */}
+        {overlay !== "none" && (
           <div className="aw-map-player">
             <button
               type="button"
@@ -241,43 +398,62 @@ export default function WeatherMap({
               {playing ? <Pause size={13} /> : <Play size={13} />}
             </button>
             <span className="aw-player-label">
-              {overlay === "radar" ? "Radar Hujan" : "Awan Satelit"} ·{" "}
-              <b>{formatFrameTimeWib(currentFrame.time)} WIB</b>
+              {overlay === "radar" && currentFrame
+                ? <>Radar Hujan · <b>{formatFrameTimeWib(currentFrame.time)} WIB</b></>
+                : overlay === "clouds" && currentFrame
+                ? <>Awan Satelit · <b>{formatFrameTimeWib(currentFrame.time)} WIB</b></>
+                : overlay === "wind"
+                ? <>Aliran Angin · <b>{isFiniteNumber(latestData?.wind_speed) ? `${latestData.wind_speed.toFixed(1)} m/s` : "0.0 m/s"}{compass ? ` ${compass.code}` : ""}</b></>
+                : overlay === "temp"
+                ? <>Medan Suhu · <b>{isFiniteNumber(latestData?.temperature) ? `${latestData.temperature.toFixed(1)}°C` : "—"}</b></>
+                : "Memuat lapisan cuaca…"}
             </span>
           </div>
         )}
 
         <MapContainer
           center={[gpsPosition.latitude, gpsPosition.longitude]}
-          zoom={10}
+          zoom={11}
           scrollWheelZoom={true}
           zoomControl={true}
           className="leaflet-map"
           minZoom={3}
-          maxZoom={19}
+          maxZoom={18}
         >
           {baseMap === "satellite" ? (
             <TileLayer
               attribution="Tiles &copy; Esri"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              maxNativeZoom={18}
             />
           ) : (
             <TileLayer
               attribution="&copy; OpenStreetMap"
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxNativeZoom={18}
             />
           )}
 
-          {/* Real live moving RainViewer Precipitation Radar or Infrared Cloud Satellite */}
-          {currentFrame && (
+          {/* maxNativeZoom={7} prevents RainViewer "Zoom Level Not Supported" at high zoom! */}
+          {currentFrame && (overlay === "radar" || overlay === "clouds") && (
             <TileLayer
               key={currentFrame.url}
               attribution="Weather &copy; RainViewer"
               url={currentFrame.url}
-              opacity={overlay === "clouds" ? 0.62 : 0.76}
+              maxNativeZoom={overlay === "clouds" ? 6 : 7}
+              maxZoom={18}
+              opacity={overlay === "clouds" ? 0.58 : 0.75}
               zIndex={410}
             />
           )}
+
+          <MapCanvasAnimation
+            overlay={overlay}
+            playing={playing}
+            windSpeed={latestData?.wind_speed ?? null}
+            windDir={latestData?.wind_direction ?? null}
+            temp={latestData?.temperature ?? null}
+          />
 
           <MapViewportSync
             lat={gpsPosition.latitude}
