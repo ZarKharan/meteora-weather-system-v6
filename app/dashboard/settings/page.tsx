@@ -247,12 +247,7 @@ export default function SettingsPage() {
         </section>
       </div>
 
-      <div className="settings-save-row">
-        <span>
-          {saved
-            ? "Pengaturan berhasil disimpan."
-            : "Klik simpan untuk menerapkan perubahan."}
-        </span>
+      <div className="settings-save-row" style={{ justifyContent: "flex-start", gap: 14, paddingBottom: 24 }}>
         <button
           type="button"
           className="m-btn m-btn-primary"
@@ -260,6 +255,11 @@ export default function SettingsPage() {
         >
           <Save size={15} /> {saved ? "Tersimpan" : "Simpan Pengaturan"}
         </button>
+        <span>
+          {saved
+            ? "Pengaturan berhasil disimpan."
+            : "Klik simpan untuk menerapkan perubahan."}
+        </span>
       </div>
     </DashboardShell>
   );

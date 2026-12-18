@@ -342,27 +342,8 @@ export default function DashboardPage() {
       subtitle={`Stasiun Cuaca AIoT · ${deviceStatus.deviceId}`}
       deviceStatus={deviceStatus}
       aiTelemetryContext={aiTelemetryContext}
-      actions={
-        <button
-          type="button"
-          className="m-btn m-btn-primary"
-          onClick={handleExportCsv}
-          disabled={rows.length === 0}
-        >
-          <Download size={14} />
-          <span>Ekspor CSV</span>
-        </button>
-      }
     >
-      {/* 1. Device Status & Sensor Health */}
-      <DeviceStatus
-        status={deviceStatus}
-        loading={loading}
-        error={error}
-        lastFetchAt={lastFetchAt}
-      />
-
-      {/* 2. Interactive Environmental Instrument Deck */}
+      {/* 1. Interactive Environmental Instrument Deck */}
       <SensorInstrumentDeck
         isOnline={isOnline}
         realtimeConnected={realtimeConnected}
@@ -389,207 +370,7 @@ export default function DashboardPage() {
       {/* 2.5 METEORA Local Weather Forecast (Today, Tomorrow, Day+2 + Hourly) */}
       <WeatherForecast deviceId={deviceStatus.deviceId} />
 
-      {/* 3. Wind Analysis & UV Technical Monitoring */}
-      <div className="m-two-col">
-        <section className="m-panel" id="angin">
-          <div className="m-panel-head">
-            <div>
-              <h2>Angin</h2>
-              <p>Wind Vane & Cup Anemometer</p>
-            </div>
-            <Wind size={18} />
-          </div>
-
-          <WindCompass
-            online={isOnline}
-            degrees={latestData?.wind_direction}
-            windSpeed={latestData?.wind_speed}
-            windVaneRaw={latestData?.wind_vane_raw}
-            updatedAt={latestData?.created_at}
-            lastDegrees={lastWindDir?.value}
-            lastDegreesAt={lastWindDir?.createdAt}
-            lastWindSpeedText={lastWindSummaryText}
-            lastWindSpeedAt={lastWind?.createdAt}
-            circularMeanDeg={windCircularMean}
-          />
-
-          <div className="m-sub-tech-row">
-            <div>
-              <span>Pulsa Anemometer</span>
-              <strong>
-                {!isOnline
-                  ? "0 pulsa (Offline)"
-                  : isFiniteNumber(latestData?.anemometer_pulses)
-                  ? `${latestData.anemometer_pulses} pulsa`
-                  : "—"}
-              </strong>
-            </div>
-            <div>
-              <span>Frekuensi Pulsa</span>
-              <strong>
-                {!isOnline
-                  ? "0.00 Hz (Offline)"
-                  : isFiniteNumber(latestData?.anemometer_frequency)
-                  ? `${latestData.anemometer_frequency.toFixed(2)} Hz`
-                  : "—"}
-              </strong>
-            </div>
-            <div>
-              <span>Status Kalibrasi</span>
-              <strong>{settings.windCalibrationNote}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="m-panel" id="uv">
-          <div className="m-panel-head">
-            <div>
-              <h2>Riwayat & Kalibrasi UV</h2>
-              <p>Distribusi indeks UV per waktu & diagnostik GUVA-S12SD</p>
-            </div>
-            <Sun size={18} />
-          </div>
-
-          {/* MSN Weather Horizontal UV Cards Strip (from live + recent telemetry) */}
-          <div className="msn-uv-strip" role="list" aria-label="Indeks UV Radiasi">
-            {(() => {
-              const uvRows = rows.filter(
-                (r) => isFiniteNumber(r.uv_index) || isFiniteNumber(r.uv_voltage)
-              );
-              const maxCards = 7;
-              const picked: typeof uvRows = [];
-              if (uvRows.length <= maxCards) {
-                picked.push(...uvRows);
-              } else {
-                for (let i = 0; i < maxCards; i++) {
-                  const idx = Math.round((i * (uvRows.length - 1)) / (maxCards - 1));
-                  picked.push(uvRows[idx]);
-                }
-              }
-              if (picked.length === 0) {
-                const fallbackVal = !isOnline
-                  ? 0
-                  : uvCategory
-                  ? uvCategory.index
-                  : isFiniteNumber(latestData?.uv_voltage)
-                  ? Number((latestData.uv_voltage * 3.35).toFixed(1))
-                  : 0;
-                const pct = Math.max(10, Math.min(100, (fallbackVal / 12) * 100));
-                const grad =
-                  fallbackVal < 3
-                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
-                    : fallbackVal < 6
-                    ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
-                    : fallbackVal < 8
-                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
-                    : fallbackVal < 11
-                    ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
-                    : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
-                const cat =
-                  !isOnline
-                    ? "Offline"
-                    : fallbackVal < 3
-                    ? "Rendah"
-                    : fallbackVal < 6
-                    ? "Sedang"
-                    : fallbackVal < 8
-                    ? "Tinggi"
-                    : fallbackVal < 11
-                    ? "Sangat Tinggi"
-                    : "Ekstrem";
-                return (
-                  <article className="msn-uv-card is-current" role="listitem">
-                    <div className="msn-uv-card-head">
-                      <span className="msn-uv-time">Saat ini</span>
-                      <span className="msn-uv-tag">{isOnline ? "Live" : "Offline"}</span>
-                    </div>
-                    <div className="msn-uv-card-body">
-                      <div className="msn-uv-left">
-                        <strong className="msn-uv-num">{fallbackVal.toFixed(1)}</strong>
-                        <span className="msn-uv-cat">{cat}</span>
-                      </div>
-                      <div className="msn-uv-tube" aria-hidden="true">
-                        <div className="msn-uv-fill" style={{ height: `${pct}%`, background: grad }} />
-                      </div>
-                    </div>
-                  </article>
-                );
-              }
-              return picked.map((r, i) => {
-                const u =
-                  isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
-                    ? r.uv_index
-                    : isFiniteNumber(r.uv_voltage)
-                    ? Number((r.uv_voltage * 3.35).toFixed(1))
-                    : 0;
-                const pct = Math.max(10, Math.min(100, (u / 12) * 100));
-                const grad =
-                  u < 3
-                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
-                    : u < 6
-                    ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
-                    : u < 8
-                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
-                    : u < 11
-                    ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
-                    : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
-                const cat =
-                  u < 3
-                    ? "Rendah"
-                    : u < 6
-                    ? "Sedang"
-                    : u < 8
-                    ? "Tinggi"
-                    : u < 11
-                    ? "Sangat Tinggi"
-                    : "Ekstrem";
-                const dt = new Date(r.created_at);
-                const timeStr = dt
-                  .toLocaleTimeString("id-ID", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  })
-                  .replace(/\./g, ":");
-                const isLatest = i === picked.length - 1;
-                return (
-                  <article
-                    key={`dash-uv-${r.id}-${i}`}
-                    className={`msn-uv-card ${isLatest ? "is-current" : ""}`}
-                    role="listitem"
-                    title={formatTimestamp(r.created_at)}
-                  >
-                    <div className="msn-uv-card-head">
-                      <span className="msn-uv-time">{timeStr}</span>
-                      {isLatest && (
-                        <span className="msn-uv-tag">
-                          {isOnline ? "Hari ini" : "Offline"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="msn-uv-card-body">
-                      <div className="msn-uv-left">
-                        <strong className="msn-uv-num">
-                          {u.toFixed(u >= 10 ? 0 : 1)}
-                        </strong>
-                        <span className="msn-uv-cat">{cat}</span>
-                      </div>
-                      <div className="msn-uv-tube" aria-hidden="true">
-                        <div
-                          className="msn-uv-fill"
-                          style={{ height: `${pct}%`, background: grad }}
-                        />
-                      </div>
-                    </div>
-                  </article>
-                );
-              });
-            })()}
-          </div>
-        </section>
-      </div>
-
-      {/* 4. Geospatial Monitoring (Real GPS) */}
+      {/* 3. Geospatial Monitoring (Real GPS) */}
       <section className="m-panel" id="gps">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
@@ -893,6 +674,145 @@ export default function DashboardPage() {
       </section>
         );
       })()}
+
+      {/* 8. Riwayat & Kalibrasi UV (Below Riwayat Telemetry) */}
+      <section className="m-panel" id="uv">
+        <div className="m-panel-head">
+          <div>
+            <h2>Riwayat &amp; Kalibrasi UV</h2>
+            <p>Distribusi indeks UV per waktu · GUVA-S12SD</p>
+          </div>
+          <Sun size={18} />
+        </div>
+
+        <div className="msn-uv-strip" role="list" aria-label="Indeks UV Radiasi">
+          {(() => {
+            const uvRows = rows.filter(
+              (r) => isFiniteNumber(r.uv_index) || isFiniteNumber(r.uv_voltage)
+            );
+            const maxCards = 7;
+            const picked: typeof uvRows = [];
+            if (uvRows.length <= maxCards) {
+              picked.push(...uvRows);
+            } else {
+              for (let i = 0; i < maxCards; i++) {
+                const idx = Math.round((i * (uvRows.length - 1)) / (maxCards - 1));
+                picked.push(uvRows[idx]);
+              }
+            }
+            if (picked.length === 0) {
+              const fallbackVal = !isOnline
+                ? 0
+                : uvCategory
+                ? uvCategory.index
+                : isFiniteNumber(latestData?.uv_voltage)
+                ? Number((latestData.uv_voltage * 3.35).toFixed(1))
+                : 0;
+              const pct = Math.max(10, Math.min(100, (fallbackVal / 12) * 100));
+              const grad =
+                fallbackVal < 3
+                  ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                  : fallbackVal < 6
+                  ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
+                  : fallbackVal < 8
+                  ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                  : fallbackVal < 11
+                  ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
+                  : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
+              const cat = !isOnline
+                ? "Offline"
+                : fallbackVal < 3
+                ? "Rendah"
+                : fallbackVal < 6
+                ? "Sedang"
+                : fallbackVal < 8
+                ? "Tinggi"
+                : fallbackVal < 11
+                ? "Sangat Tinggi"
+                : "Ekstrem";
+              return (
+                <article className="msn-uv-card is-current" role="listitem">
+                  <div className="msn-uv-card-head">
+                    <span className="msn-uv-time">Saat ini</span>
+                    <span className="msn-uv-tag">{isOnline ? "Live" : "Offline"}</span>
+                  </div>
+                  <div className="msn-uv-card-body">
+                    <div className="msn-uv-left">
+                      <strong className="msn-uv-num">{fallbackVal.toFixed(1)}</strong>
+                      <span className="msn-uv-cat">{cat}</span>
+                    </div>
+                    <div className="msn-uv-tube" aria-hidden="true">
+                      <div className="msn-uv-fill" style={{ height: `${pct}%`, background: grad }} />
+                    </div>
+                  </div>
+                </article>
+              );
+            }
+            return picked.map((r, i) => {
+              const u =
+                isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
+                  ? r.uv_index
+                  : isFiniteNumber(r.uv_voltage)
+                  ? Number((r.uv_voltage * 3.35).toFixed(1))
+                  : 0;
+              const pct = Math.max(10, Math.min(100, (u / 12) * 100));
+              const grad =
+                u < 3
+                  ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                  : u < 6
+                  ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
+                  : u < 8
+                  ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                  : u < 11
+                  ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
+                  : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
+              const cat =
+                u < 3
+                  ? "Rendah"
+                  : u < 6
+                  ? "Sedang"
+                  : u < 8
+                  ? "Tinggi"
+                  : u < 11
+                  ? "Sangat Tinggi"
+                  : "Ekstrem";
+              const dt = new Date(r.created_at);
+              const timeStr = dt
+                .toLocaleTimeString("id-ID", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                })
+                .replace(/\./g, ":");
+              const isLatest = i === picked.length - 1;
+              return (
+                <article
+                  key={`dash-uv-${r.id}-${i}`}
+                  className={`msn-uv-card ${isLatest ? "is-current" : ""}`}
+                  role="listitem"
+                  title={formatTimestamp(r.created_at)}
+                >
+                  <div className="msn-uv-card-head">
+                    <span className="msn-uv-time">{timeStr}</span>
+                    {isLatest && (
+                      <span className="msn-uv-tag">{isOnline ? "Hari ini" : "Offline"}</span>
+                    )}
+                  </div>
+                  <div className="msn-uv-card-body">
+                    <div className="msn-uv-left">
+                      <strong className="msn-uv-num">{u.toFixed(u >= 10 ? 0 : 1)}</strong>
+                      <span className="msn-uv-cat">{cat}</span>
+                    </div>
+                    <div className="msn-uv-tube" aria-hidden="true">
+                      <div className="msn-uv-fill" style={{ height: `${pct}%`, background: grad }} />
+                    </div>
+                  </div>
+                </article>
+              );
+            });
+          })()}
+        </div>
+      </section>
 
       <footer className="dash-footer">
         METEORA AIoT Weather Station · Data telemetry bersumber dari Supabase

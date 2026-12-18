@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -23,6 +22,8 @@ import {
   PanelLeftOpen,
   Settings,
   Users,
+  Wifi,
+  WifiOff,
   X,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -72,10 +73,10 @@ export default function DashboardShell({
   const statusText = !deviceStatus
     ? "Memeriksa status..."
     : !hasTelemetry
-    ? "Belum ada data"
+    ? "Meteora_1"
     : online
-    ? "Perangkat Online"
-    : "Perangkat Offline";
+    ? "Meteora_1"
+    : "Meteora_1 (Offline)";
 
   return (
     <div className={`m-shell ${collapsed ? "is-collapsed" : ""}`}>
@@ -91,21 +92,17 @@ export default function DashboardShell({
       <aside className={`m-sidebar ${mobileOpen ? "mobile-open" : ""}`}>
         <div className="m-sidebar-head">
           <Link href="/dashboard" className="m-brand">
-            <Image
-              src="/images/meteora-logo.png"
-              alt="METEORA"
-              width={140}
-              height={40}
-              priority
-              className="m-brand-logo-img m-brand-logo-full"
-            />
             <img
               src="/icon.svg"
-              alt="METEORA"
-              width={30}
-              height={30}
-              className="m-brand-logo-icon"
+              alt="Logo METEORA"
+              width={34}
+              height={34}
+              className="m-brand-svg-icon"
             />
+            <span className="m-brand-text">
+              <strong>METEORA</strong>
+              <small>Weather Intelligence</small>
+            </span>
           </Link>
           <button
             type="button"
@@ -139,14 +136,6 @@ export default function DashboardShell({
           >
             <Activity size={17} />
             <span>Overview</span>
-          </Link>
-          <Link
-            href="/dashboard#sensor"
-            className="m-nav-link"
-            onClick={() => setMobileOpen(false)}
-          >
-            <Activity size={17} />
-            <span>Sensor Live</span>
           </Link>
           <Link
             href="/dashboard/charts"
@@ -301,6 +290,31 @@ export default function DashboardShell({
           <div className="m-topbar-actions">
             {deviceStatus && (
               <>
+                <span
+                  className={`m-wifi-pill ${
+                    online && deviceStatus.wifiConnected ? "is-on" : "is-off"
+                  }`}
+                  title={
+                    online && deviceStatus.wifiConnected
+                      ? `Wi-Fi: ${deviceStatus.wifiSsid || "Terhubung"}${
+                          deviceStatus.wifiRssi !== null
+                            ? ` (${deviceStatus.wifiRssi} dBm)`
+                            : ""
+                        }`
+                      : "Wi-Fi tidak terhubung"
+                  }
+                >
+                  {online && deviceStatus.wifiConnected ? (
+                    <Wifi size={13} />
+                  ) : (
+                    <WifiOff size={13} />
+                  )}
+                  <span>
+                    {online && deviceStatus.wifiConnected
+                      ? deviceStatus.wifiSsid || "Wi-Fi"
+                      : "Wi-Fi Off"}
+                  </span>
+                </span>
                 <BatteryTopbarPill
                   online={online}
                   batteryAvailable={deviceStatus.batteryAvailable}

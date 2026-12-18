@@ -728,66 +728,88 @@ export default function SensorInstrumentDeck({
 
               <div className="inst-mini-compass-wrap">
                 <svg
-                  viewBox="0 0 92 92"
+                  viewBox="0 0 120 120"
                   className="inst-ring-svg"
+                  style={{ width: 96, height: 96 }}
                   aria-hidden="true"
                 >
                   <circle
-                    cx="46"
-                    cy="46"
-                    r="38"
+                    cx="60"
+                    cy="60"
+                    r="52"
                     fill="var(--m-surface-2)"
                     stroke="var(--m-border-strong)"
                     strokeWidth="1.5"
                   />
-                  <text x="46" y="17" textAnchor="middle" fontSize="8" fontWeight="700" fill="#146c43">N</text>
-                  <text x="76" y="49" textAnchor="middle" fontSize="7.5" fill="var(--m-text-muted)">E</text>
-                  <text x="46" y="81" textAnchor="middle" fontSize="7.5" fill="var(--m-text-muted)">S</text>
-                  <text x="16" y="49" textAnchor="middle" fontSize="7.5" fill="var(--m-text-muted)">W</text>
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="38"
+                    fill="none"
+                    stroke="var(--m-border)"
+                    strokeDasharray="2 3"
+                    strokeWidth="1"
+                  />
+                  {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
+                    const rad = ((deg - 90) * Math.PI) / 180;
+                    const r1 = deg % 90 === 0 ? 44 : 47;
+                    const r2 = 51;
+                    return (
+                      <line
+                        key={deg}
+                        x1={60 + Math.cos(rad) * r1}
+                        y1={60 + Math.sin(rad) * r1}
+                        x2={60 + Math.cos(rad) * r2}
+                        y2={60 + Math.sin(rad) * r2}
+                        stroke={deg === 0 ? "#22c55e" : "var(--m-text-muted)"}
+                        strokeWidth={deg % 90 === 0 ? 1.5 : 0.9}
+                        opacity={deg % 90 === 0 ? 0.9 : 0.45}
+                      />
+                    );
+                  })}
+                  <text x="60" y="21" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#22c55e">N</text>
+                  <text x="86" y="34" textAnchor="middle" fontSize="7" fontWeight="600" fill="var(--m-text-muted)">NE</text>
+                  <text x="100" y="63" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--m-text)">E</text>
+                  <text x="86" y="90" textAnchor="middle" fontSize="7" fontWeight="600" fill="var(--m-text-muted)">SE</text>
+                  <text x="60" y="106" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--m-text)">S</text>
+                  <text x="34" y="90" textAnchor="middle" fontSize="7" fontWeight="600" fill="var(--m-text-muted)">SW</text>
+                  <text x="20" y="63" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--m-text)">W</text>
+                  <text x="34" y="34" textAnchor="middle" fontSize="7" fontWeight="600" fill="var(--m-text-muted)">NW</text>
                   {isOnline && windInfo ? (
                     <g
                       className="pro-compass-needle"
                       style={{
                         transform: `rotate(${windInfo.normalizedDegrees}deg)`,
-                        transformOrigin: "46px 46px",
+                        transformOrigin: "60px 60px",
                       }}
                     >
-                      <polygon points="46,19 40.5,46 51.5,46" fill="var(--m-primary)" />
-                      <polygon points="46,68 43,46 49,46" fill="var(--m-border-strong)" />
-                      <circle cx="46" cy="46" r="3.5" fill="var(--m-surface)" stroke="var(--m-primary)" strokeWidth="1.8" />
+                      <polygon points="60,23 54.5,60 65.5,60" fill="#16a34a" />
+                      <polygon points="60,92 56.5,60 63.5,60" fill="var(--m-border-strong)" />
+                      <circle cx="60" cy="60" r="4.5" fill="var(--m-surface)" stroke="#22c55e" strokeWidth="2" />
                     </g>
                   ) : (
-                    <circle cx="46" cy="46" r="3.5" fill="var(--m-surface)" stroke="var(--m-border-strong)" strokeWidth="1.5" />
+                    <circle cx="60" cy="60" r="4.2" fill="var(--m-surface)" stroke="var(--m-border-strong)" strokeWidth="1.5" />
                   )}
                 </svg>
 
                 <div className="inst-dir-text">
                   <strong
                     className={
-                      !isOnline ||
-                      (!windInfo && !isFiniteNumber(latestData?.wind_vane_raw))
-                        ? "m-na"
-                        : ""
+                      !isOnline || !windInfo ? "m-na" : ""
                     }
                   >
                     {!isOnline
                       ? "0°"
                       : windInfo
                       ? `${windInfo.code} · ${windInfo.normalizedDegrees.toFixed(0)}°`
-                      : isFiniteNumber(latestData?.wind_vane_raw)
-                      ? `ADC ${latestData.wind_vane_raw}`
                       : "—"}
                   </strong>
                   <small>
                     {!isOnline
-                      ? "Alat sedang mati"
+                      ? "Offline"
                       : windInfo
-                      ? isFiniteNumber(latestData?.wind_vane_raw)
-                        ? `${windInfo.labelId} · ADC ${latestData.wind_vane_raw}`
-                        : windInfo.labelId
-                      : isFiniteNumber(latestData?.wind_vane_raw)
-                      ? "Raw Wind Vane (langsung)"
-                      : EMPTY_MESSAGES.sensorUnavailable}
+                      ? windInfo.labelId
+                      : "Menunggu arah"}
                   </small>
                 </div>
               </div>
