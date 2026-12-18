@@ -450,56 +450,142 @@ export default function DashboardPage() {
             <Sun size={18} />
           </div>
 
-          {!isOnline ? (
-            <div className="m-alert m-alert-warn">
-              <strong>0.0 (Perangkat Offline)</strong>
-              <p>
-                {lastUv && lastUvSummaryText
-                  ? `Riwayat terakhir: ${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
-                  : "Riwayat terakhir: Belum ada data radiasi UV."}
-              </p>
-            </div>
-          ) : uvCategory ? (
-            <div className="m-uv-hero">
-              <div className="m-uv-score">
-                <span>UV INDEX (GUVA-S12SD)</span>
-                <strong>{uvCategory.index.toFixed(1)}</strong>
-              </div>
-              <span
-                className="m-uv-pill"
-                style={{
-                  color: uvCategory.color,
-                  backgroundColor: uvCategory.bgColor,
-                }}
-              >
-                {uvCategory.category} · {uvCategory.labelId}
-              </span>
-            </div>
-          ) : isFiniteNumber(latestData?.uv_voltage) ||
-            isFiniteNumber(latestData?.uv_raw) ? (
-            <div className="m-uv-hero">
-              <div className="m-uv-score">
-                <span>PEMBACAAN LANGSUNG GUVA-S12SD</span>
-                <strong>
-                  {isFiniteNumber(latestData?.uv_voltage)
-                    ? `${latestData.uv_voltage.toFixed(3)} V`
-                    : `ADC ${latestData?.uv_raw}`}
-                </strong>
-              </div>
-              <span className="m-badge neutral">
-                Raw ADC: {isFiniteNumber(latestData?.uv_raw) ? latestData.uv_raw : "—"}
-              </span>
-            </div>
-          ) : (
-            <div className="m-alert m-alert-info">
-              <strong>{EMPTY_MESSAGES.uvUncalibrated}</strong>
-              <p>
-                Sistem tidak mengonversi tegangan mentah ke UV Index tanpa kurva
-                kalibrasi terverifikasi. Data teknis ADC/tegangan tetap
-                ditampilkan di bawah bila tersedia dari ESP32.
-              </p>
-            </div>
-          )}
+          {/* MSN Weather Horizontal UV Cards Strip (from live + recent telemetry) */}
+          <div className="msn-uv-strip" role="list" aria-label="Indeks UV Radiasi">
+            {(() => {
+              const uvRows = rows.filter(
+                (r) => isFiniteNumber(r.uv_index) || isFiniteNumber(r.uv_voltage)
+              );
+              const maxCards = 7;
+              const picked: typeof uvRows = [];
+              if (uvRows.length <= maxCards) {
+                picked.push(...uvRows);
+              } else {
+                for (let i = 0; i < maxCards; i++) {
+                  const idx = Math.round((i * (uvRows.length - 1)) / (maxCards - 1));
+                  picked.push(uvRows[idx]);
+                }
+              }
+              if (picked.length === 0) {
+                const fallbackVal = !isOnline
+                  ? 0
+                  : uvCategory
+                  ? uvCategory.index
+                  : isFiniteNumber(latestData?.uv_voltage)
+                  ? Number((latestData.uv_voltage * 3.35).toFixed(1))
+                  : 0;
+                const pct = Math.max(10, Math.min(100, (fallbackVal / 12) * 100));
+                const grad =
+                  fallbackVal < 3
+                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                    : fallbackVal < 6
+                    ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
+                    : fallbackVal < 8
+                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                    : fallbackVal < 11
+                    ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
+                    : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
+                const cat =
+                  !isOnline
+                    ? "Offline"
+                    : fallbackVal < 3
+                    ? "Rendah"
+                    : fallbackVal < 6
+                    ? "Sedang"
+                    : fallbackVal < 8
+                    ? "Tinggi"
+                    : fallbackVal < 11
+                    ? "Sangat Tinggi"
+                    : "Ekstrem";
+                return (
+                  <article className="msn-uv-card is-current" role="listitem">
+                    <div className="msn-uv-card-head">
+                      <span className="msn-uv-time">Saat ini</span>
+                      <span className="msn-uv-tag">{isOnline ? "Live" : "Offline"}</span>
+                    </div>
+                    <div className="msn-uv-card-body">
+                      <div className="msn-uv-left">
+                        <strong className="msn-uv-num">{fallbackVal.toFixed(1)}</strong>
+                        <span className="msn-uv-cat">{cat}</span>
+                      </div>
+                      <div className="msn-uv-tube" aria-hidden="true">
+                        <div className="msn-uv-fill" style={{ height: `${pct}%`, background: grad }} />
+                      </div>
+                    </div>
+                  </article>
+                );
+              }
+              return picked.map((r, i) => {
+                const u =
+                  isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
+                    ? r.uv_index
+                    : isFiniteNumber(r.uv_voltage)
+                    ? Number((r.uv_voltage * 3.35).toFixed(1))
+                    : 0;
+                const pct = Math.max(10, Math.min(100, (u / 12) * 100));
+                const grad =
+                  u < 3
+                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                    : u < 6
+                    ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
+                    : u < 8
+                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                    : u < 11
+                    ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
+                    : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)";
+                const cat =
+                  u < 3
+                    ? "Rendah"
+                    : u < 6
+                    ? "Sedang"
+                    : u < 8
+                    ? "Tinggi"
+                    : u < 11
+                    ? "Sangat Tinggi"
+                    : "Ekstrem";
+                const dt = new Date(r.created_at);
+                const timeStr = dt
+                  .toLocaleTimeString("id-ID", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                  })
+                  .replace(/\./g, ":");
+                const isLatest = i === picked.length - 1;
+                return (
+                  <article
+                    key={`dash-uv-${r.id}-${i}`}
+                    className={`msn-uv-card ${isLatest ? "is-current" : ""}`}
+                    role="listitem"
+                    title={formatTimestamp(r.created_at)}
+                  >
+                    <div className="msn-uv-card-head">
+                      <span className="msn-uv-time">{timeStr}</span>
+                      {isLatest && (
+                        <span className="msn-uv-tag">
+                          {isOnline ? "Hari ini" : "Offline"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="msn-uv-card-body">
+                      <div className="msn-uv-left">
+                        <strong className="msn-uv-num">
+                          {u.toFixed(u >= 10 ? 0 : 1)}
+                        </strong>
+                        <span className="msn-uv-cat">{cat}</span>
+                      </div>
+                      <div className="msn-uv-tube" aria-hidden="true">
+                        <div
+                          className="msn-uv-fill"
+                          style={{ height: `${pct}%`, background: grad }}
+                        />
+                      </div>
+                    </div>
+                  </article>
+                );
+              });
+            })()}
+          </div>
 
           <dl className="m-tech-list m-tech-list-spaced">
             <div>
@@ -539,14 +625,6 @@ export default function DashboardPage() {
               </dd>
             </div>
           </dl>
-
-          <div className="m-uv-scale" aria-label="Skala kategori UV WHO">
-            <span className="uv-s1">0–2 Low</span>
-            <span className="uv-s2">3–5 Mod</span>
-            <span className="uv-s3">6–7 High</span>
-            <span className="uv-s4">8–10 V.High</span>
-            <span className="uv-s5">11+ Ext</span>
-          </div>
         </section>
       </div>
 

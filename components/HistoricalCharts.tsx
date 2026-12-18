@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Line,
   ResponsiveContainer,
@@ -301,41 +304,37 @@ export default function HistoricalCharts({
           <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
         </div>
       ) : activeTab === "uv" ? (
-        /* MSN Weather Vertical-Pill UV Strip Cards */
-        <div className="msn-uv-strip" role="list" aria-label="Riwayat indeks UV">
-          {slotPoints.map((pt, idx) => {
-            const val = pt.uv_index;
-            const meta = uvMeta(val);
-            const pct = val !== null ? Math.max(10, Math.min(100, (val / 12) * 100)) : 0;
-            const isLatest = idx === slotPoints.length - 1;
-            return (
-              <article
-                key={`uv-card-${idx}`}
-                role="listitem"
-                className={`msn-uv-card ${isLatest ? "is-current" : ""}`}
-                title={pt.fullTime}
+        /* Restored WHO Color-Coded Rounded BarChart for UV Index */
+        <div className="msn-chart-stage">
+          <ResponsiveContainer width="100%" height={290}>
+            <BarChart data={chartData} margin={{ top: 14, right: 16, left: 0, bottom: 4 }}>
+              <CartesianGrid strokeDasharray="3 4" stroke="var(--m-chart-grid)" vertical={false} />
+              <XAxis dataKey="label" tick={{ fill: "var(--m-text-muted)", fontSize: 11 }} minTickGap={22} />
+              <YAxis
+                tick={{ fill: "var(--m-text-muted)", fontSize: 11 }}
+                domain={[0, 12]}
+                width={36}
+              />
+              <Tooltip
+                labelFormatter={(_, payload) => payload?.[0]?.payload?.fullTime || ""}
+                formatter={(v: unknown) => [
+                  typeof v === "number" ? `UV ${v.toFixed(1)}` : "—",
+                  "Indeks UV",
+                ]}
+              />
+              <Bar
+                dataKey="uv_index"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={26}
+                animationDuration={650}
+                animationEasing="ease-out"
               >
-                <div className="msn-uv-card-head">
-                  <span className="msn-uv-time">{pt.label}</span>
-                  {isLatest && <span className="msn-uv-tag">Terbaru</span>}
-                </div>
-                <div className="msn-uv-card-body">
-                  <div className="msn-uv-left">
-                    <strong className="msn-uv-num">
-                      {val !== null ? val.toFixed(val >= 10 ? 0 : 1) : "—"}
-                    </strong>
-                    <span className="msn-uv-cat">{meta.label}</span>
-                  </div>
-                  <div className="msn-uv-tube" aria-hidden="true">
-                    <div
-                      className="msn-uv-fill"
-                      style={{ height: `${pct}%`, background: meta.grad }}
-                    />
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                {chartData.map((entry, idx) => (
+                  <Cell key={`uv-bar-${idx}`} fill={uvMeta(entry.uv_index).color} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       ) : activeTab === "wind" ? (
         /* MSN Weather Wind Chart with Top Direction Arrow Strip + Gust Toggle + Status Bar */
