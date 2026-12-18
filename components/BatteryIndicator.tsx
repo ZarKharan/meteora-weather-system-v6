@@ -50,14 +50,15 @@ export function computeBatteryDisplayState(options: {
   }
 
   if (voltage < 5.8) {
+    const usbPct = Math.max(0, Math.min(100, Math.round((voltage / 5.0) * 100)));
     return {
       tone: "usb",
-      fillPct: 100,
+      fillPct: usbPct,
       voltageText: `${voltage.toFixed(2)} V`,
       percentText: "USB 5V",
       badgeText: "Daya USB / 5V",
       modeLabel: "Suplai Eksternal 5 V",
-      subText: "Perangkat berjalan pada suplai USB / 5V (bukan baterai 2S)",
+      subText: "Perangkat berjalan pada suplai USB / 5V (skala 0–5.0 V)",
     };
   }
 

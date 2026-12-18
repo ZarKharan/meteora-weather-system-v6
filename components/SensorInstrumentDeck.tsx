@@ -26,6 +26,7 @@ import type {
   UvCategoryInfo,
   WindDirectionInfo,
 } from "@/lib/telemetry/types";
+import { useReverseGeocode } from "@/lib/telemetry/useReverseGeocode";
 import {
   formatTimestamp,
   isFiniteNumber,
@@ -309,6 +310,10 @@ export default function SensorInstrumentDeck({
   const [viewMode, setViewMode] = useState<"instrument" | "stats">("instrument");
   const [windUnit, setWindUnit] = useState<"ms" | "kmh">("ms");
   const [copiedGps, setCopiedGps] = useState(false);
+  const geoPlace = useReverseGeocode(
+    gpsPosition?.latitude,
+    gpsPosition?.longitude
+  );
 
   const batteryDisplay = useMemo(
     () =>
@@ -950,7 +955,9 @@ export default function SensorInstrumentDeck({
               </span>
               <div>
                 <h3>Lokasi GPS</h3>
-                <small>u-blox NEO</small>
+                <small>
+                  {geoPlace ? geoPlace.shortName : "u-blox NEO"}
+                </small>
               </div>
             </div>
             <a href="#gps" className="inst-jump">
@@ -1071,19 +1078,37 @@ export default function SensorInstrumentDeck({
                 className={`m-bat-bar-fill tone-${batteryDisplay.tone}`}
                 style={{ width: `${batteryDisplay.fillPct}%` }}
               />
-              <i
-                className="m-bat-threshold-pin"
-                style={{ left: "25%" }}
-                title="Ambang baterai lemah: 6.60 V (25%)"
-              />
+              {batteryDisplay.tone !== "usb" && (
+                <i
+                  className="m-bat-threshold-pin"
+                  style={{ left: "25%" }}
+                  title="Ambang baterai lemah: 6.60 V (25%)"
+                />
+              )}
+              {batteryDisplay.fillPct > 0 && (
+                <i
+                  className="m-bat-live-pin"
+                  style={{ left: `${Math.max(2, Math.min(98, batteryDisplay.fillPct))}%` }}
+                  title={`Tegangan aktual: ${batteryDisplay.voltageText}`}
+                />
+              )}
             </div>
-            <div className="m-bat-scale-ticks">
-              <span>6.0 V (0%)</span>
-              <span>6.6 V Lemah</span>
-              <span>7.2 V (50%)</span>
-              <span>7.8 V (75%)</span>
-              <span>8.4 V (100%)</span>
-            </div>
+            {batteryDisplay.tone === "usb" ? (
+              <div className="m-bat-scale-ticks">
+                <span>0 V</span>
+                <span>2.5 V</span>
+                <span>3.3 V</span>
+                <span>5.0 V (USB)</span>
+              </div>
+            ) : (
+              <div className="m-bat-scale-ticks">
+                <span>6.0 V (0%)</span>
+                <span>6.6 V</span>
+                <span>7.2 V (50%)</span>
+                <span>7.8 V</span>
+                <span>8.4 V (100%)</span>
+              </div>
+            )}
           </div>
         </div>
 

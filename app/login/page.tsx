@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import Meteora3DStation from "@/components/Meteora3DStation";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -97,20 +98,17 @@ export default function LoginPage() {
             <i className="eyebrow-dot" /> KELOMPOK 5 · TELKOM UNIVERSITY PURWOKERTO
           </span>
           <h1>
-            Data lingkungan,
+            METEORA
             <br />
-            <em>dalam satu kendali.</em>
+            <em>Portable Weather Station.</em>
           </h1>
-          <p>
-            Masuk untuk memantau telemetry ESP32 secara realtime, prakiraan
-            cuaca lokal, AI Data Assistant berbasis Supabase, dan pemetaan GPS.
-          </p>
+          <Meteora3DStation />
           <div className="login-points">
             <span>
-              <ShieldCheck size={16} /> Supabase Auth & RLS
+              <ShieldCheck size={16} /> Supabase Auth
             </span>
             <span>
-              <CloudSun size={16} /> Realtime Telemetry
+              <CloudSun size={16} /> Realtime AIoT Telemetry
             </span>
           </div>
         </div>

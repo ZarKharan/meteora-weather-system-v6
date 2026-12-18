@@ -3818,3 +3818,333 @@ html[data-theme="dark"] .inst-badge-icon.icon-bat {
     gap: 12px;
   }
 }
+
+/* ==========================================================================
+   METEORA — Apple Weather Atmospheric Glass Theme (Login + Entire Dashboard)
+   Inspired by iOS Weather stormy slate-blue glassmorphism & airy sky light mode
+   ========================================================================== */
+
+:root {
+  --m-bg: #e6eef5;
+  --m-surface: rgba(255, 255, 255, 0.76);
+  --m-surface-2: rgba(238, 245, 252, 0.72);
+  --m-border: rgba(15, 38, 66, 0.11);
+  --m-border-strong: rgba(15, 38, 66, 0.2);
+  --m-text: #0f2133;
+  --m-text-muted: #4b657d;
+  --m-primary: #0284c7;
+  --m-primary-dark: #0369a1;
+  --m-primary-soft: rgba(2, 132, 199, 0.12);
+  --m-chart-grid: rgba(15, 38, 66, 0.08);
+}
+
+html[data-theme="dark"] {
+  --m-bg: #182633;
+  --m-surface: rgba(25, 39, 53, 0.64);
+  --m-surface-2: rgba(34, 52, 70, 0.54);
+  --m-border: rgba(255, 255, 255, 0.12);
+  --m-border-strong: rgba(255, 255, 255, 0.22);
+  --m-text: #f1f6fb;
+  --m-text-muted: #9fb5c9;
+  --m-primary: #38bdf8;
+  --m-primary-dark: #0284c7;
+  --m-primary-soft: rgba(56, 189, 248, 0.15);
+  --m-chart-grid: rgba(255, 255, 255, 0.09);
+}
+
+/* Atmospheric Misty Sky Backdrop for Dashboard */
+.m-shell {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(125, 211, 252, 0.28) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 15%, rgba(148, 163, 184, 0.22) 0%, transparent 50%),
+    linear-gradient(180deg, #dde8f3 0%, #eaf1f8 52%, #f4f8fc 100%);
+  background-attachment: fixed;
+}
+
+html[data-theme="dark"] .m-shell {
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(56, 189, 248, 0.18) 0%, transparent 50%),
+    radial-gradient(ellipse at 82% 20%, rgba(100, 116, 139, 0.24) 0%, transparent 52%),
+    linear-gradient(180deg, #1d2d3d 0%, #243647 45%, #16222e 100%);
+  background-attachment: fixed;
+}
+
+.m-shell .m-sidebar,
+.m-shell .m-panel,
+.m-shell .inst-module,
+.m-shell .m-floating-ai-panel {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.m-shell .m-btn-primary,
+.m-floating-ai-fab {
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.32);
+}
+
+.m-live-pill.is-live {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #0284c7;
+}
+
+html[data-theme="dark"] .m-live-pill.is-live {
+  color: #7dd3fc;
+}
+
+/* Battery Live Marker Pin (accurate alignment on 0-5V USB or 6.0-8.4V 2S scale) */
+.m-bat-scale-track {
+  position: relative;
+  overflow: visible;
+}
+
+.m-bat-live-pin {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid var(--m-primary);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: left 0.55s var(--m-ease-out);
+}
+
+/* Weather Condition Animated Icon Badge */
+.m-cond-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.m-cond-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--m-border);
+  background: var(--m-surface-2);
+  animation: mCondFloat 3.6s ease-in-out infinite;
+}
+
+.m-cond-icon.tone-sun { color: #f59e0b; background: rgba(245, 158, 11, 0.14); }
+.m-cond-icon.tone-partly { color: #38bdf8; background: rgba(56, 189, 248, 0.14); }
+.m-cond-icon.tone-cloud { color: #94a3b8; background: rgba(148, 163, 184, 0.16); }
+.m-cond-icon.tone-rain { color: #38bdf8; background: rgba(14, 165, 233, 0.18); }
+.m-cond-icon.tone-storm { color: #facc15; background: rgba(234, 179, 8, 0.18); }
+
+@keyframes mCondFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+/* 1-Hour Nowcasting Grid (5 slots) */
+.wf-onehour-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .wf-onehour-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.wf-hour-clock {
+  font-size: 10px;
+  color: var(--m-text-muted);
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+/* Animated RainViewer Map Controls */
+.aw-map-frame {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--m-border);
+}
+
+.aw-map-basemap-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 600;
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(18, 29, 41, 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.aw-map-basemap-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aw-map-basemap-pill button.active {
+  background: rgba(56, 189, 248, 0.28);
+  color: #ffffff;
+}
+
+.aw-map-player {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px 6px 7px;
+  border-radius: 999px;
+  background: rgba(18, 29, 41, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.aw-play-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(56, 189, 248, 0.25);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* Apple Weather Atmospheric Glass Login + 3D METEORA Tripod Station */
+.v3-login-page {
+  background: linear-gradient(160deg, #1b2a38 0%, #243647 50%, #15212d 100%) !important;
+}
+
+.v3-login-left {
+  background:
+    radial-gradient(ellipse at 30% 15%, rgba(56, 189, 248, 0.22) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(24, 38, 52, 0.85) 0%, rgba(18, 29, 40, 0.94) 100%) !important;
+}
+
+.v3-login-card {
+  background: rgba(25, 39, 53, 0.68) !important;
+  backdrop-filter: blur(22px) !important;
+  -webkit-backdrop-filter: blur(22px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #f1f5f9 !important;
+}
+
+.v3-login-card h2,
+.v3-login-card label {
+  color: #f8fafc !important;
+}
+
+.v3-login-card p {
+  color: #9fb5c9 !important;
+}
+
+.m3d-stage {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  margin: 14px auto;
+  perspective: 900px;
+  display: grid;
+  place-items: center;
+}
+
+.m3d-halo {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, transparent 70%);
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.m3d-rig {
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: m3dHover 5.5s ease-in-out infinite;
+}
+
+.m3d-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.42));
+}
+
+@keyframes m3dHover {
+  0%, 100% { transform: translateY(0) rotateY(-8deg) rotateX(3deg); }
+  50% { transform: translateY(-7px) rotateY(8deg) rotateX(5deg); }
+}
+
+@keyframes m3dSpinX {
+  0% { transform: scaleX(1); }
+  50% { transform: scaleX(0.22); }
+  100% { transform: scaleX(1); }
+}
+
+.m3d-anem-spin {
+  transform-origin: 0px 4px;
+  animation: m3dSpinX 1.6s ease-in-out infinite;
+}
+
+@keyframes m3dSway {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(12deg); }
+}
+
+.m3d-vane-sway {
+  animation: m3dSway 3.4s ease-in-out infinite;
+}
+
+@keyframes m3dBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.m3d-led-blink {
+  animation: m3dBlink 1.3s ease-in-out infinite;
+}
+
+.m3d-led-pulse {
+  animation: m3dBlink 2.2s ease-in-out infinite;
+}
+
+.m3d-uv-glow {
+  animation: m3dBlink 2.6s ease-in-out infinite;
+}
+
+@keyframes m3dChipFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.m3d-float-chip {
+  animation: m3dChipFloat 3.8s ease-in-out infinite;
+}

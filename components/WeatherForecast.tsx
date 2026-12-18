@@ -1,27 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   Cloud,
+  CloudRain,
   CloudSun,
   Compass,
   Droplets,
   Flame,
   MapPin,
   Moon,
-  RefreshCw,
   Sun,
   Wind,
 } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import type {
-  ForecastHourSlot,
   MeteoraForecastReport,
   WeatherIconKind,
 } from "@/lib/forecast/engine";
+import { useReverseGeocode } from "@/lib/telemetry/useReverseGeocode";
 import { formatTimestamp } from "@/lib/telemetry/utils";
+
+interface ShortTermSlot {
+  offsetMin: number;
+  label: string;
+  clockWib: string;
+  hourOfDay: number;
+  temperature: number | null;
+  humidity: number | null;
+  windSpeed: number | null;
+  windDirectionDeg: number | null;
+  windDirectionCode: string | null;
+  conditionLabel: string;
+  icon: WeatherIconKind;
+}
 
 function isNightWib(hourOfDay?: number): boolean {
   const h =
@@ -82,7 +94,7 @@ function WeatherAnimatedIcon({
     case "dry":
       return (
         <span className="wf-icon wf-dry">
-          <Sun size={size} strokeWidth={1.7} />
+          <CloudRain size={size} strokeWidth={1.7} />
         </span>
       );
     default:
@@ -94,13 +106,23 @@ function WeatherAnimatedIcon({
   }
 }
 
+function lerpNullable(a: number | null, b: number | null, t: number): number | null {
+  if (a === null && b === null) return null;
+  if (a === null) return b;
+  if (b === null) return a;
+  return a + (b - a) * t;
+}
+
 export default function WeatherForecast({ deviceId }: { deviceId: string }) {
   const [report, setReport] = useState<MeteoraForecastReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeDay, setActiveDay] = useState<0 | 1 | 2>(0);
-  const [selectedSlot, setSelectedSlot] = useState<ForecastHourSlot | null>(null);
-  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [selectedOffset, setSelectedOffset] = useState<number>(0);
+
+  const geoPlace = useReverseGeocode(
+    report?.gps?.latitude,
+    report?.gps?.longitude
+  );
 
   const loadForecast = useCallback(async () => {
     setLoading(true);
@@ -119,13 +141,10 @@ export default function WeatherForecast({ deviceId }: { deviceId: string }) {
         }
       );
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal memuat prakiraan lokal.");
-
+      if (!res.ok) throw new Error(json.error || "Gagal memuat prediksi lokal.");
       setReport(json as MeteoraForecastReport);
-      const firstDay = (json as MeteoraForecastReport).days?.[0];
-      setSelectedSlot(firstDay?.slots?.[0] ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memuat prakiraan.");
+      setError(e instanceof Error ? e.message : "Gagal memuat prediksi.");
     } finally {
       setLoading(false);
     }
@@ -135,45 +154,66 @@ export default function WeatherForecast({ deviceId }: { deviceId: string }) {
     void loadForecast();
   }, [loadForecast]);
 
-  function selectDay(offset: 0 | 1 | 2) {
-    setActiveDay(offset);
-    const dayObj = report?.days.find((d) => d.dayOffset === offset);
-    setSelectedSlot(dayObj?.slots?.[0] ?? null);
-    if (stripRef.current) stripRef.current.scrollTo({ left: 0, behavior: "smooth" });
-  }
+  // Build 1-hour maximum short-term nowcast slots (Sekarang, +15m, +30m, +45m, +60m)
+  const oneHourSlots = useMemo<ShortTermSlot[]>(() => {
+    const todaySlots = report?.days?.[0]?.slots ?? [];
+    if (todaySlots.length === 0) return [];
+    const s0 = todaySlots[0];
+    const s1 = todaySlots[1] ?? s0;
+    const baseMs = Date.now();
+    const offsets = [0, 15, 30, 45, 60];
 
-  function scrollStrip(dir: -1 | 1) {
-    stripRef.current?.scrollBy({ left: dir * 240, behavior: "smooth" });
-  }
+    return offsets.map((min) => {
+      const ratio = min / 60;
+      const dt = new Date(baseMs + min * 60 * 1000);
+      const clockWib = dt
+        .toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        })
+        .replace(/\./g, ":");
+      const hourWib = (dt.getUTCHours() + 7) % 24;
+      const src = ratio < 0.5 ? s0 : s1;
+      return {
+        offsetMin: min,
+        label: min === 0 ? "Sekarang" : `+${min} mnt`,
+        clockWib,
+        hourOfDay: hourWib,
+        temperature: lerpNullable(s0.temperature, s1.temperature, ratio),
+        humidity: lerpNullable(s0.humidity, s1.humidity, ratio),
+        windSpeed: lerpNullable(s0.windSpeed, s1.windSpeed, ratio),
+        windDirectionDeg: src.windDirectionDeg,
+        windDirectionCode: src.windDirectionCode,
+        conditionLabel: src.conditionLabel,
+        icon: src.icon,
+      };
+    });
+  }, [report]);
 
-  const currentDay = report?.days.find((d) => d.dayOffset === activeDay) ?? null;
-  const heroSlot = selectedSlot ?? currentDay?.slots?.[0] ?? null;
+  const heroSlot =
+    oneHourSlots.find((s) => s.offsetMin === selectedOffset) ??
+    oneHourSlots[0] ??
+    null;
 
   return (
     <section className="m-panel wf-panel" id="forecast">
       <div className="m-panel-head m-panel-head-wrap">
         <div>
-          <span className="wf-kicker">METEORA LOCAL WEATHER FORECAST</span>
-          <h2>Prakiraan Cuaca Lokal (Hari Ini, Besok, Lusa)</h2>
-          <p>Estimasi berdasarkan data historis sensor METEORA.</p>
+          <span className="wf-kicker">NOWCASTING · MAKS 1 JAM</span>
+          <h2>Prediksi Cuaca (1 Jam Ke Depan)</h2>
+          <p>Estimasi jangka pendek berbasis tren sensor lokal METEORA.</p>
         </div>
 
         <div className="wf-head-actions">
           <span className="wf-gps-chip">
             <MapPin size={13} />
-            {report?.gps
+            {geoPlace
+              ? geoPlace.shortName
+              : report?.gps
               ? `${report.gps.latitude.toFixed(4)}, ${report.gps.longitude.toFixed(4)}`
               : "Lokasi GPS belum tersedia"}
           </span>
-          <button
-            type="button"
-            className="m-btn m-btn-secondary"
-            onClick={() => void loadForecast()}
-            disabled={loading}
-          >
-            <RefreshCw size={14} className={loading ? "spin" : ""} />
-            <span>Perbarui</span>
-          </button>
         </div>
       </div>
 
@@ -190,179 +230,100 @@ export default function WeatherForecast({ deviceId }: { deviceId: string }) {
           <div className="wf-skeleton-card" />
         </div>
       ) : report && !report.sufficient ? (
-        /* Concise BMKG-inspired Hero Banner when data is empty/insufficient */
         <div className="wf-hero-banner is-empty">
           <div className="wf-hero-icon-big">
-            <WeatherAnimatedIcon kind="unknown" size={64} />
+            <WeatherAnimatedIcon kind="unknown" size={60} />
           </div>
           <div className="wf-hero-main">
-            <span className="wf-hero-kicker">PRAKIRAAN LOKAL</span>
+            <span className="wf-hero-kicker">PREDIKSI 1 JAM</span>
             <div className="wf-hero-temp-row">
               <strong>— °C</strong>
               <span className="wf-hero-cond">
                 {report.totalRecords === 0
-                  ? "Belum bisa diprediksi dikarenakan data kosong."
-                  : `Belum bisa diprediksi — data historis belum mencukupi (${report.hourlyBuckets}/${report.requiredHourlyBuckets} jam valid).`}
-              </span>
-            </div>
-            <div className="wf-hero-pills">
-              <span>
-                <Droplets size={13} /> Kelembapan: <b>—</b>
-              </span>
-              <span>
-                <Wind size={13} /> Angin: <b>—</b>
-              </span>
-              <span>
-                <Compass size={13} /> Arah Angin: <b>—</b>
+                  ? "Menunggu data sensor untuk mulai prediksi."
+                  : `Data historis sedang dikumpulkan (${report.hourlyBuckets}/${report.requiredHourlyBuckets} jam).`}
               </span>
             </div>
           </div>
         </div>
-      ) : report && report.sufficient ? (
+      ) : report && report.sufficient && heroSlot ? (
         <>
-          {/* BMKG-style Top Hero Summary Banner with Large Animated Weather Icon */}
           <div className="wf-hero-banner">
             <div className="wf-hero-icon-big">
               <WeatherAnimatedIcon
-                kind={heroSlot?.icon ?? "partly-cloudy"}
-                size={68}
-                hourOfDay={heroSlot?.hourOfDay}
+                kind={heroSlot.icon}
+                size={64}
+                hourOfDay={heroSlot.hourOfDay}
               />
             </div>
             <div className="wf-hero-main">
               <span className="wf-hero-kicker">
-                {currentDay?.dayLabel.toUpperCase()} · {heroSlot?.wibHourLabel}
+                {heroSlot.label.toUpperCase()} · {heroSlot.clockWib} WIB
               </span>
               <div className="wf-hero-temp-row">
                 <strong>
-                  {heroSlot?.temperature !== null && heroSlot?.temperature !== undefined
-                    ? `${heroSlot.temperature.toFixed(0)} °C`
+                  {heroSlot.temperature !== null
+                    ? `${heroSlot.temperature.toFixed(1)}°`
                     : "—"}
                 </strong>
                 <span className="wf-hero-cond">
-                  {heroSlot?.conditionLabel ?? "—"}
-                  {report.gps
-                    ? ` · ${report.gps.latitude.toFixed(3)}, ${report.gps.longitude.toFixed(3)}`
-                    : ""}
+                  {heroSlot.conditionLabel}
+                  {geoPlace ? ` · ${geoPlace.shortName}` : ""}
                 </span>
               </div>
               <div className="wf-hero-pills">
                 <span>
-                  <Droplets size={13} /> Kelembapan:{" "}
+                  <Droplets size={13} /> RH:{" "}
                   <b>
-                    {heroSlot?.humidity !== null && heroSlot?.humidity !== undefined
+                    {heroSlot.humidity !== null
                       ? `${heroSlot.humidity.toFixed(0)}%`
                       : "—"}
                   </b>
                 </span>
                 <span>
-                  <Wind size={13} /> Kecepatan Angin:{" "}
+                  <Wind size={13} /> Angin:{" "}
                   <b>
-                    {heroSlot?.windSpeed !== null && heroSlot?.windSpeed !== undefined
+                    {heroSlot.windSpeed !== null
                       ? `${heroSlot.windSpeed.toFixed(1)} m/s`
                       : "—"}
                   </b>
                 </span>
                 <span>
-                  <Compass size={13} /> Arah Angin:{" "}
-                  <b>
-                    {heroSlot?.windDirectionCode
-                      ? `${heroSlot.windDirectionCode} (${heroSlot.windDirectionDeg}°)`
-                      : "—"}
-                  </b>
+                  <Compass size={13} /> Arah:{" "}
+                  <b>{heroSlot.windDirectionCode ?? "—"}</b>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Day Selector Tabs */}
-          <div className="wf-day-tabs">
-            {report.days.map((d) => (
-              <button
-                key={d.dayOffset}
-                type="button"
-                className={`wf-day-tab ${activeDay === d.dayOffset ? "active" : ""}`}
-                onClick={() => selectDay(d.dayOffset)}
-              >
-                <div className="wf-day-tab-top">
-                  <strong>{d.dayLabel}</strong>
-                  <small>{d.displayDate}</small>
-                </div>
-                <div className="wf-day-tab-mid">
-                  <WeatherAnimatedIcon kind={d.icon} size={22} hourOfDay={12} />
-                  <span>{d.dominantCondition}</span>
-                </div>
-                <div className="wf-day-tab-range">
-                  <span>
-                    {d.tempMin !== null && d.tempMax !== null
-                      ? `${d.tempMin.toFixed(0)}°–${d.tempMax.toFixed(0)}°C`
-                      : "—"}
-                  </span>
-                  <span>{d.humAvg !== null ? `RH ${d.humAvg}%` : ""}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Hourly Forecast Table (BMKG-style horizontal scroll) */}
-          <div className="wf-hourly-head">
-            <h3>
-              Prakiraan per Jam (WIB) — {currentDay?.displayDate}
-            </h3>
-            <div className="wf-scroll-btns">
-              <button
-                type="button"
-                className="m-icon-btn"
-                onClick={() => scrollStrip(-1)}
-                aria-label="Jam sebelumnya"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                className="m-icon-btn"
-                onClick={() => scrollStrip(1)}
-                aria-label="Jam berikutnya"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-
-          <div className="wf-hourly-strip" ref={stripRef}>
-            {currentDay?.slots.map((slot) => {
-              const isSelected = heroSlot?.isoTime === slot.isoTime;
+          {/* 1-Hour Max Nowcasting Strip (5 slots: Sekarang, +15, +30, +45, +60 mnt) */}
+          <div className="wf-onehour-grid">
+            {oneHourSlots.map((slot) => {
+              const isSelected = heroSlot.offsetMin === slot.offsetMin;
               return (
                 <button
-                  key={slot.isoTime}
+                  key={slot.offsetMin}
                   type="button"
                   className={`wf-hour-card ${isSelected ? "selected" : ""}`}
-                  onClick={() => setSelectedSlot(slot)}
+                  onClick={() => setSelectedOffset(slot.offsetMin)}
                 >
-                  <span className="wf-hour-time">
-                    {slot.wibHourLabel.replace(" WIB", "")}
-                  </span>
+                  <span className="wf-hour-time">{slot.label}</span>
+                  <small className="wf-hour-clock">{slot.clockWib}</small>
                   <WeatherAnimatedIcon
                     kind={slot.icon}
-                    size={28}
+                    size={26}
                     hourOfDay={slot.hourOfDay}
                   />
                   <strong className="wf-hour-temp">
                     {slot.temperature !== null
-                      ? `${slot.temperature.toFixed(0)}°`
+                      ? `${slot.temperature.toFixed(1)}°`
                       : "—"}
                   </strong>
                   <span className="wf-hour-hum">
-                    {slot.humidity !== null ? `${slot.humidity.toFixed(0)}%` : "—"}
+                    {slot.humidity !== null
+                      ? `${slot.humidity.toFixed(0)}%`
+                      : "—"}
                   </span>
-                  <div className="wf-hour-wind-row">
-                    <b>
-                      {slot.windSpeed !== null
-                        ? `${slot.windSpeed.toFixed(1)} m/s`
-                        : "—"}
-                    </b>
-                    <small>{slot.windDirectionCode ?? "—"}</small>
-                  </div>
                 </button>
               );
             })}
@@ -370,14 +331,12 @@ export default function WeatherForecast({ deviceId }: { deviceId: string }) {
 
           <div className="wf-model-footer">
             <span>
-              Model: <b>{report.modelName}</b>
+              Horizon: <b>Maks. 60 Menit</b>
             </span>
             <span>
-              Data latih: <b>{report.totalRecords} record</b> ({report.hourlyBuckets} jam)
+              Data latih: <b>{report.totalRecords} record</b>
             </span>
-            <span>
-              Dibuat: {formatTimestamp(report.generatedAt)}
-            </span>
+            <span>Diperbarui: {formatTimestamp(report.generatedAt, false)}</span>
           </div>
         </>
       ) : null}

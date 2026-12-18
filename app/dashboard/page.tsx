@@ -1,12 +1,18 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
+  Cloud,
+  CloudLightning,
+  CloudMoon,
+  CloudRain,
+  CloudSun,
   Download,
   Gauge,
   MapPin,
+  Moon,
   Sun,
   Wind,
 } from "lucide-react";
@@ -15,8 +21,10 @@ import DeviceStatus from "@/components/DeviceStatus";
 import SensorInstrumentDeck from "@/components/SensorInstrumentDeck";
 import WeatherForecast from "@/components/WeatherForecast";
 import WindCompass from "@/components/WindCompass";
+import HistoricalCharts from "@/components/HistoricalCharts";
 import BMKGReference from "@/components/BMKGReference";
 import { EMPTY_MESSAGES } from "@/lib/telemetry/constants";
+import type { TimeRangeKey } from "@/lib/telemetry/types";
 import { useTelemetry } from "@/lib/telemetry/useTelemetry";
 import {
   circularMeanDegrees,
@@ -34,7 +42,70 @@ const WeatherMap = dynamic(() => import("@/components/WeatherMap"), {
   loading: () => <div className="map-loading">Memuat peta GPS…</div>,
 });
 
+function ConditionWeatherBadge({ label }: { label: string }) {
+  const l = label.toLowerCase();
+  const wibHour = (new Date().getUTCHours() + 7) % 24;
+  const isNight = wibHour < 6 || wibHour >= 18;
+
+  if (l.includes("kencang") || l.includes("badai") || l.includes("petir")) {
+    return (
+      <span className="m-cond-icon tone-storm" aria-hidden="true">
+        <CloudLightning size={34} />
+      </span>
+    );
+  }
+  if (l.includes("hujan") || l.includes("lembap") || l.includes("tebal")) {
+    return (
+      <span className="m-cond-icon tone-rain" aria-hidden="true">
+        <CloudRain size={34} />
+      </span>
+    );
+  }
+  if (l.includes("mendung") || l.includes("redup")) {
+    return (
+      <span className="m-cond-icon tone-cloud" aria-hidden="true">
+        {isNight ? <CloudMoon size={34} /> : <Cloud size={34} />}
+      </span>
+    );
+  }
+  if (l.includes("cerah") && !l.includes("berawan")) {
+    return (
+      <span className="m-cond-icon tone-sun" aria-hidden="true">
+        {isNight ? <Moon size={34} /> : <Sun size={34} />}
+      </span>
+    );
+  }
+  if (l.includes("panas")) {
+    return (
+      <span className="m-cond-icon tone-sun" aria-hidden="true">
+        <Sun size={34} />
+      </span>
+    );
+  }
+  return (
+    <span className="m-cond-icon tone-partly" aria-hidden="true">
+      {isNight ? <CloudMoon size={34} /> : <CloudSun size={34} />}
+    </span>
+  );
+}
+
 export default function DashboardPage() {
+  const [range, setRange] = useState<TimeRangeKey>("24h");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+
+  const fromIso = useMemo(() => {
+    if (range !== "custom" || !customFrom) return undefined;
+    const d = new Date(customFrom);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
+  }, [range, customFrom]);
+
+  const toIso = useMemo(() => {
+    if (range !== "custom" || !customTo) return undefined;
+    const d = new Date(customTo);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
+  }, [range, customTo]);
+
   const {
     settings,
     loading,
@@ -46,7 +117,9 @@ export default function DashboardPage() {
     gpsPosition,
     realtimeConnected,
   } = useTelemetry({
-    range: "24h",
+    range,
+    fromIso,
+    toIso,
     limit: 400,
     autoRefresh: true,
     redirectOnUnauth: true,
@@ -492,7 +565,20 @@ export default function DashboardPage() {
         />
       </section>
 
-      {/* 5. Rule-Based Classification & BMKG Reference */}
+      {/* 5. Historical Analytics (Displayed directly on Dashboard) */}
+      <HistoricalCharts
+        rows={rows}
+        range={range}
+        onRangeChange={setRange}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomFromChange={setCustomFrom}
+        onCustomToChange={setCustomTo}
+        uvCalibratedGlobal={settings.uvCalibrated}
+        onExportCsv={handleExportCsv}
+      />
+
+      {/* 6. Rule-Based Classification & BMKG Reference */}
       <div className="m-two-col">
         <section className="m-panel" id="klasifikasi">
           <div className="m-panel-head">
@@ -514,8 +600,13 @@ export default function DashboardPage() {
             </div>
           ) : classification ? (
             <div className="m-class-box">
-              <span className="m-class-method">{classification.method}</span>
-              <strong>{classification.label}</strong>
+              <div className="m-cond-hero-row">
+                <ConditionWeatherBadge label={classification.label} />
+                <div>
+                  <span className="m-class-method">{classification.method}</span>
+                  <strong>{classification.label}</strong>
+                </div>
+              </div>
               <p>{classification.detail}</p>
               <div className="m-class-params">
                 {classification.parametersUsed.map((p) => (
