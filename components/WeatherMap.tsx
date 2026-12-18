@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -46,7 +46,7 @@ function MapController({
   lat: number;
   lng: number;
   recenterNonce: number;
-  zoomActionRef: React.MutableRefObject<{ zoomIn: () => void; zoomOut: () => void } | null>;
+  zoomActionRef: MutableRefObject<{ zoomIn: () => void; zoomOut: () => void } | null>;
 }) {
   const map = useMap();
 

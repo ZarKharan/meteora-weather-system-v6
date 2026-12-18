@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -24,6 +24,7 @@ import {
   Settings,
   Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BatteryTopbarPill } from "@/components/BatteryIndicator";
@@ -42,7 +43,7 @@ interface NavItem {
   href?: string;
   external?: boolean;
   aiTab?: "data" | "gemini";
-  icon: ComponentType<{ size?: number }>;
+  icon: LucideIcon;
   matchExact?: string;
   showLiveBadge?: boolean;
 }
