@@ -154,7 +154,7 @@ export default function LandingPage() {
             </a>
           ))}
           <Link href="/manual-penggunaan.pdf" target="_blank">
-            <BookOpen size={14} /> Panduan
+            Panduan
           </Link>
         </nav>
         <Link className="nav-cta" href="/login">
