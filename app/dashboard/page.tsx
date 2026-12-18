@@ -586,27 +586,6 @@ export default function DashboardPage() {
               });
             })()}
           </div>
-
-          <dl className="m-tech-list m-tech-list-spaced">
-            <div>
-              <dt>Tegangan Analog (uv_voltage)</dt>
-              <dd>
-                {!isOnline
-                  ? "0.000 V (Offline)"
-                  : isFiniteNumber(latestData?.uv_voltage)
-                  ? `${latestData.uv_voltage.toFixed(3)} V`
-                  : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>Status Kalibrasi</dt>
-              <dd>
-                {uvEffectiveCalibrated
-                  ? "Terkalibrasi (dikonfirmasi)"
-                  : "Belum terkalibrasi"}
-              </dd>
-            </div>
-          </dl>
         </section>
       </div>
 
@@ -681,11 +660,6 @@ export default function DashboardPage() {
                   </div>
                 ))}
               </div>
-              <small className="m-class-note">
-                Catatan: Ini adalah klasifikasi heuristik berbasis aturan dari
-                data sensor lokal saat ini, bukan prakiraan cuaca resmi atau
-                model Machine Learning terlatih.
-              </small>
             </div>
           ) : (
             <div className="m-empty-box">
@@ -702,27 +676,27 @@ export default function DashboardPage() {
         <BMKGReference />
       </div>
 
-      {/* 7. Telemetry History (15-Minute Intervals · MSN Scrollable Cards + Table Toggle) */}
+      {/* 7. Telemetry History (15-Minute Intervals Anchored to Device Power-On Session) */}
       {(() => {
-        const seenBuckets = new Set<number>();
-        const rows15Min = [...rows]
-          .reverse()
-          .filter((r) => {
-            const t = new Date(r.created_at).getTime();
-            if (!Number.isFinite(t)) return false;
-            const bucket = Math.floor(t / (15 * 60 * 1000));
-            if (seenBuckets.has(bucket)) return false;
-            seenBuckets.add(bucket);
-            return true;
-          })
-          .slice(0, 48);
+        const FIFTEEN_MIN_MS = 15 * 60 * 1000;
+        const pickedAsc: typeof rows = [];
+        let lastAnchorMs: number | null = null;
+        for (const r of rows) {
+          const t = new Date(r.created_at).getTime();
+          if (!Number.isFinite(t)) continue;
+          if (lastAnchorMs === null || t - lastAnchorMs >= FIFTEEN_MIN_MS) {
+            pickedAsc.push(r);
+            lastAnchorMs = t;
+          }
+        }
+        const rows15Min = pickedAsc.reverse().slice(0, 48);
 
         return (
       <section className="m-panel">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
             <h2>Riwayat Telemetry</h2>
-            <p>Interval setiap 15 menit · {rows15Min.length} slot</p>
+            <p>Setiap 15 menit sejak alat menyala · {rows15Min.length} rekaman</p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div className="m-segmented" role="group" aria-label="Mode riwayat telemetry">

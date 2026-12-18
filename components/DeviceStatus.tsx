@@ -171,10 +171,6 @@ export default function DeviceStatus({
             );
           })}
         </div>
-        <span className="m-fetch-meta">
-          <Clock size={12} /> Sinkronisasi:{" "}
-          {lastFetchAt ? formatTimestamp(lastFetchAt) : "—"}
-        </span>
       </div>
     </section>
   );

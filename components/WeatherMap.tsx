@@ -292,7 +292,6 @@ export default function WeatherMap({
                   GPS: {gpsPosition.latitude.toFixed(5)},{" "}
                   {gpsPosition.longitude.toFixed(5)}
                 </small>
-                <small>Update: {formatTimestamp(gpsPosition.updatedAt)}</small>
               </div>
             </Popup>
           </CircleMarker>
@@ -317,10 +316,6 @@ export default function WeatherMap({
           <strong>
             {gpsPosition.satellites !== null ? gpsPosition.satellites : "—"}
           </strong>
-        </div>
-        <div>
-          <span>Update GPS</span>
-          <strong>{formatTimestamp(gpsPosition.updatedAt, false)}</strong>
         </div>
       </div>
     </div>

@@ -843,21 +843,9 @@ export default function SensorInstrumentDeck({
                   : uvCategory
                   ? uvCategory.labelId
                   : isFiniteNumber(latestData?.uv_voltage)
-                  ? "Pembacaan GUVA-S12SD"
-                  : EMPTY_MESSAGES.uvUncalibrated}
+                  ? "GUVA-S12SD"
+                  : "—"}
               </span>
-              <div className="inst-uv-tech-chips" style={{ marginTop: 8 }}>
-                <span>
-                  Tegangan:{" "}
-                  <b>
-                    {!isOnline
-                      ? "0.000 V"
-                      : isFiniteNumber(latestData?.uv_voltage)
-                      ? `${latestData.uv_voltage.toFixed(3)} V`
-                      : "—"}
-                  </b>
-                </span>
-              </div>
             </div>
 
             {/* MSN Weather Vertical Rounded Pill Gauge */}

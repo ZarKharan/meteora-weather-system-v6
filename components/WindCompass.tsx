@@ -227,27 +227,7 @@ export default function WindCompass({
                 : "—"}
             </dd>
           </div>
-          <div>
-            <dt>Wind Vane Raw ADC</dt>
-            <dd>
-              {!online
-                ? "0 (Offline)"
-                : isFiniteNumber(windVaneRaw)
-                ? `${windVaneRaw}`
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt>Riwayat angin terakhir</dt>
-            <dd>
-              {lastWindSpeedText
-                ? `${lastWindSpeedText} · ${formatTimestamp(lastWindSpeedAt ?? updatedAt)}`
-                : formatTimestamp(updatedAt)}
-            </dd>
-          </div>
         </dl>
-
-        <p className="m-convention-note">{WIND_DIRECTION_CONVENTION}</p>
       </div>
     </div>
   );
