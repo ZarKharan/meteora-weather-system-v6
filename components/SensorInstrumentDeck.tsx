@@ -853,85 +853,80 @@ export default function SensorInstrumentDeck({
             </a>
           </div>
 
-          <div className="inst-uv-row">
-            <div className="inst-uv-main">
+          <div className="msn-uv-live-card">
+            <div className="msn-uv-live-left">
               <strong
-                className={
+                className={`msn-uv-live-num ${
                   !isOnline ||
                   (!uvCategory &&
                     !isFiniteNumber(latestData?.uv_voltage) &&
                     !isFiniteNumber(latestData?.uv_raw))
                     ? "m-na"
                     : ""
-                }
+                }`}
               >
                 {!isOnline
-                  ? "0.0"
+                  ? "0"
                   : uvCategory
-                  ? uvCategory.index.toFixed(1)
+                  ? uvCategory.index.toFixed(uvCategory.index >= 10 ? 0 : 1)
                   : isFiniteNumber(latestData?.uv_voltage)
-                  ? `${latestData.uv_voltage.toFixed(3)} V`
+                  ? `${(latestData.uv_voltage * 3.35).toFixed(1)}`
                   : isFiniteNumber(latestData?.uv_raw)
                   ? `ADC ${latestData.uv_raw}`
                   : "—"}
               </strong>
-              <span>
+              <span className="msn-uv-live-cat">
                 {!isOnline
-                  ? uvEffectiveCalibrated
-                    ? "UVI (Offline)"
-                    : "V (Offline)"
+                  ? "Offline"
                   : uvCategory
-                  ? `${uvCategory.category} · ${uvCategory.labelId}`
-                  : isFiniteNumber(latestData?.uv_voltage) ||
-                    isFiniteNumber(latestData?.uv_raw)
-                  ? "Pembacaan Langsung GUVA-S12SD"
+                  ? uvCategory.labelId
+                  : isFiniteNumber(latestData?.uv_voltage)
+                  ? "Pembacaan GUVA-S12SD"
                   : EMPTY_MESSAGES.uvUncalibrated}
               </span>
+              <div className="inst-uv-tech-chips" style={{ marginTop: 8 }}>
+                <span>
+                  ADC:{" "}
+                  <b>
+                    {!isOnline
+                      ? "0"
+                      : isFiniteNumber(latestData?.uv_raw)
+                      ? latestData.uv_raw
+                      : "—"}
+                  </b>
+                </span>
+                <span>
+                  Tegangan:{" "}
+                  <b>
+                    {!isOnline
+                      ? "0.000 V"
+                      : isFiniteNumber(latestData?.uv_voltage)
+                      ? `${latestData.uv_voltage.toFixed(3)} V`
+                      : "—"}
+                  </b>
+                </span>
+              </div>
             </div>
 
-            <div className="inst-uv-tech-chips">
-              <span>
-                ADC:{" "}
-                <b>
-                  {!isOnline
-                    ? "0"
-                    : isFiniteNumber(latestData?.uv_raw)
-                    ? latestData.uv_raw
-                    : "—"}
-                </b>
-              </span>
-              <span>
-                Tegangan:{" "}
-                <b>
-                  {!isOnline
-                    ? "0.000 V"
-                    : isFiniteNumber(latestData?.uv_voltage)
-                    ? `${latestData.uv_voltage.toFixed(3)} V`
-                    : "—"}
-                </b>
-              </span>
-            </div>
-          </div>
-
-          {/* Interactive WHO UV Spectrum Meter */}
-          <div className="inst-uv-meter" aria-label="Spektrum UV Index WHO">
-            <div className="inst-uv-bar">
-              <span className="seg-low" />
-              <span className="seg-mod" />
-              <span className="seg-high" />
-              <span className="seg-vhigh" />
-              <span className="seg-ext" />
-              <i
-                className={`inst-uv-marker ${!isOnline || !uvCategory ? "muted" : ""}`}
-                style={{ left: `${uvPercent}%` }}
+            {/* MSN Weather Vertical Rounded Pill Gauge */}
+            <div className="msn-uv-live-tube" aria-label="Indikator UV vertikal WHO">
+              <div
+                className="msn-uv-live-fill"
+                style={{
+                  height: `${!isOnline ? 0 : Math.max(12, Math.min(100, uvPercent))}%`,
+                  background: !uvCategory
+                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                    : uvCategory.index < 3
+                    ? "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)"
+                    : uvCategory.index < 6
+                    ? "linear-gradient(180deg, #fde047 0%, #eab308 100%)"
+                    : uvCategory.index < 8
+                    ? "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)"
+                    : uvCategory.index < 11
+                    ? "linear-gradient(180deg, #f87171 0%, #dc2626 100%)"
+                    : "linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)",
+                }}
               />
-            </div>
-            <div className="inst-uv-ticks">
-              <span>0 Low</span>
-              <span>3 Mod</span>
-              <span>6 High</span>
-              <span>8 V.High</span>
-              <span>11+ Ext</span>
             </div>
           </div>
 

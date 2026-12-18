@@ -5335,3 +5335,150 @@ html[data-theme="dark"] .m-live-pill.is-live {
   background: #93c5fd;
   display: inline-block;
 }
+
+/* ==========================================================================
+   MSN Live UV Vertical Pill Card (Overview) + Zoom Earth Extra HUD Chrome
+   ========================================================================== */
+
+.msn-uv-live-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-border);
+  margin: 10px 0;
+}
+
+.msn-uv-live-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.msn-uv-live-num {
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--m-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.msn-uv-live-cat {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--m-text);
+}
+
+.msn-uv-live-tube {
+  width: 20px;
+  height: 82px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.msn-uv-live-fill {
+  width: 100%;
+  border-radius: 999px;
+  transition: height 0.55s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s ease;
+}
+
+/* Zoom Earth Brand Header & Right Circular Action Rail */
+.ze-model-pill {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-border);
+  color: var(--m-text-muted);
+}
+
+.ze-dock-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+}
+
+.ze-brand-orb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #e0f2fe 0%, #38bdf8 48%, #0284c7 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+  flex-shrink: 0;
+}
+
+.ze-right-rail {
+  position: absolute;
+  right: 14px;
+  bottom: 34px;
+  z-index: 460;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ze-right-rail button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.84);
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 20px rgba(2, 8, 23, 0.45);
+  transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+
+.ze-right-rail button:hover {
+  background: rgba(30, 41, 59, 0.96);
+  border-color: rgba(56, 189, 248, 0.55);
+  transform: scale(1.06);
+}
+
+.ze-bar-pressure {
+  background: linear-gradient(90deg, #2563eb 0%, #7dd3fc 25%, #f1ece4 50%, #ea926c 75%, #b91c1c 100%);
+}
+
+/* Regional City Badges (Zoom Earth Style) */
+.leaflet-tooltip.ze-city-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(241, 245, 249, 0.92);
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(2, 8, 23, 0.35);
+}
+
+.leaflet-tooltip.ze-city-pill::before {
+  display: none;
+}
+
+.leaflet-tooltip.ze-city-pill b {
+  color: #ffffff;
+  font-weight: 800;
+}

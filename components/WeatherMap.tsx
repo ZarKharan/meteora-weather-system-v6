@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -14,12 +14,15 @@ import {
   CloudRain,
   Crosshair,
   Droplets,
+  Gauge,
   Layers,
   Map as MapIcon,
   MapPin,
   MapPinOff,
+  Minus,
   Pause,
   Play,
+  Plus,
   Satellite,
   Thermometer,
   Wind,
@@ -34,12 +37,39 @@ import {
   isFiniteNumber,
 } from "@/lib/telemetry/utils";
 
-type OverlayMode = "radar" | "clouds" | "wind" | "temp" | "humidity" | "none";
+type OverlayMode =
+  | "clouds"
+  | "radar"
+  | "wind"
+  | "temp"
+  | "humidity"
+  | "pressure"
+  | "none";
 type BaseMapMode = "satellite" | "street";
 
 interface WeatherFrame {
   time: number;
   url: string;
+}
+
+interface GridPoint {
+  lat: number;
+  lng: number;
+  temp: number;
+  hum: number;
+  pressure: number;
+  windKmh: number;
+  windDir: number;
+  u: number;
+  v: number;
+}
+
+interface WeatherGrid {
+  lats: number[];
+  lngs: number[];
+  rows: number;
+  cols: number;
+  points: GridPoint[];
 }
 
 interface WeatherMapProps {
@@ -49,23 +79,165 @@ interface WeatherMapProps {
   online: boolean;
 }
 
-function MapViewportSync({
-  lat,
-  lng,
-  recenterNonce,
-}: {
-  lat: number;
-  lng: number;
-  recenterNonce: number;
-}) {
-  const map = useMap();
-  useEffect(() => {
-    const targetZoom = recenterNonce > 0 ? 11 : map.getZoom() < 7 ? 10 : map.getZoom();
-    map.setView([lat, lng], targetZoom, { animate: true });
-    const t = window.setTimeout(() => map.invalidateSize(), 160);
-    return () => window.clearTimeout(t);
-  }, [map, lat, lng, recenterNonce]);
-  return null;
+const REFERENCE_CITIES: Array<{ name: string; lat: number; lng: number }> = [
+  { name: "Jakarta", lat: -6.2088, lng: 106.8456 },
+  { name: "Bandung", lat: -6.9175, lng: 107.6191 },
+  { name: "Semarang", lat: -6.9667, lng: 110.4167 },
+  { name: "Yogyakarta", lat: -7.7956, lng: 110.3695 },
+  { name: "Surabaya", lat: -7.2575, lng: 112.7521 },
+];
+
+function lerpRgb(
+  stops: Array<[number, [number, number, number]]>,
+  val: number
+): [number, number, number] {
+  if (val <= stops[0][0]) return stops[0][1];
+  if (val >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [v0, c0] = stops[i];
+    const [v1, c1] = stops[i + 1];
+    if (val >= v0 && val <= v1) {
+      const f = (val - v0) / (v1 - v0);
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * f),
+        Math.round(c0[1] + (c1[1] - c0[1]) * f),
+        Math.round(c0[2] + (c1[2] - c0[2]) * f),
+      ];
+    }
+  }
+  return stops[0][1];
+}
+
+// Zoom Earth authentic color palettes
+const TEMP_STOPS: Array<[number, [number, number, number]]> = [
+  [10, [59, 130, 246]],
+  [18, [34, 211, 238]],
+  [23, [74, 222, 128]],
+  [27, [250, 204, 21]],
+  [31, [249, 115, 22]],
+  [36, [220, 38, 38]],
+  [42, [136, 19, 55]],
+];
+
+const HUM_STOPS: Array<[number, [number, number, number]]> = [
+  [20, [214, 174, 108]],
+  [45, [134, 239, 172]],
+  [65, [34, 211, 238]],
+  [82, [14, 165, 233]],
+  [95, [37, 99, 235]],
+];
+
+const PRESSURE_STOPS: Array<[number, [number, number, number]]> = [
+  [995, [37, 99, 235]],
+  [1006, [125, 211, 252]],
+  [1012, [241, 236, 228]],
+  [1018, [234, 146, 108]],
+  [1028, [185, 28, 28]],
+];
+
+const WIND_STOPS: Array<[number, [number, number, number]]> = [
+  [0, [56, 189, 248]],
+  [12, [34, 211, 238]],
+  [25, [52, 211, 153]],
+  [40, [250, 204, 21]],
+  [60, [249, 115, 22]],
+];
+
+function windToUv(speedKmh: number, fromDeg: number): { u: number; v: number } {
+  // Meteorological wind blows FROM fromDeg -> blows TOWARD (fromDeg + 180)
+  const toRad = ((fromDeg + 180) % 360) * (Math.PI / 180);
+  // u = eastward (+x), v = northward (-y in screen)
+  return {
+    u: Math.sin(toRad) * speedKmh,
+    v: Math.cos(toRad) * speedKmh,
+  };
+}
+
+function sampleGridAt(
+  grid: WeatherGrid | null,
+  lat: number,
+  lng: number,
+  station: {
+    lat: number;
+    lng: number;
+    temp: number | null;
+    hum: number | null;
+    windKmh: number | null;
+    windDir: number | null;
+  }
+): { temp: number; hum: number; pressure: number; u: number; v: number; windKmh: number } {
+  let temp = isFiniteNumber(station.temp) ? station.temp : 29.0;
+  let hum = isFiniteNumber(station.hum) ? station.hum : 76.0;
+  let pressure = 1011.5;
+  const stWind = isFiniteNumber(station.windKmh) ? station.windKmh : 6.0;
+  const stDir = isFiniteNumber(station.windDir) ? station.windDir : 110;
+  const stUv = windToUv(stWind, stDir);
+  let u = stUv.u;
+  let v = stUv.v;
+
+  if (grid && grid.points.length === grid.rows * grid.cols) {
+    const minLat = grid.lats[0];
+    const maxLat = grid.lats[grid.rows - 1];
+    const minLng = grid.lngs[0];
+    const maxLng = grid.lngs[grid.cols - 1];
+
+    const fy = Math.max(
+      0,
+      Math.min(grid.rows - 1.0001, ((lat - minLat) / (maxLat - minLat)) * (grid.rows - 1))
+    );
+    const fx = Math.max(
+      0,
+      Math.min(grid.cols - 1.0001, ((lng - minLng) / (maxLng - minLng)) * (grid.cols - 1))
+    );
+    const r0 = Math.floor(fy);
+    const c0 = Math.floor(fx);
+    const r1 = Math.min(grid.rows - 1, r0 + 1);
+    const c1 = Math.min(grid.cols - 1, c0 + 1);
+    const ty = fy - r0;
+    const tx = fx - c0;
+
+    const p00 = grid.points[r0 * grid.cols + c0];
+    const p10 = grid.points[r0 * grid.cols + c1];
+    const p01 = grid.points[r1 * grid.cols + c0];
+    const p11 = grid.points[r1 * grid.cols + c1];
+
+    const bilerp = (k: "temp" | "hum" | "pressure" | "u" | "v") => {
+      const top = p00[k] * (1 - tx) + p10[k] * tx;
+      const bot = p01[k] * (1 - tx) + p11[k] * tx;
+      return top * (1 - ty) + bot * ty;
+    };
+
+    temp = bilerp("temp");
+    hum = bilerp("hum");
+    pressure = bilerp("pressure");
+    u = bilerp("u");
+    v = bilerp("v");
+
+    // Fuse live ESP32 sensor smoothly near the station (Gaussian sigma ≈ 0.35°)
+    const d2 = (lat - station.lat) ** 2 + (lng - station.lng) ** 2;
+    const wStation = Math.exp(-d2 / (2 * 0.35 * 0.35));
+    if (wStation > 0.01) {
+      if (isFiniteNumber(station.temp)) {
+        temp = temp * (1 - wStation) + station.temp * wStation;
+      }
+      if (isFiniteNumber(station.hum)) {
+        hum = hum * (1 - wStation) + station.hum * wStation;
+      }
+      if (isFiniteNumber(station.windKmh) && isFiniteNumber(station.windDir)) {
+        u = u * (1 - wStation) + stUv.u * wStation;
+        v = v * (1 - wStation) + stUv.v * wStation;
+      }
+    }
+  }
+
+  return {
+    temp,
+    hum,
+    pressure,
+    u,
+    v,
+    windKmh: Math.hypot(u, v),
+  };
 }
 
 function formatFrameTimeWib(unixSec: number): string {
@@ -84,95 +256,76 @@ function formatFrameTimeWib(unixSec: number): string {
   return `${dateStr} · ${timeStr} WIB`;
 }
 
-/**
- * Color ramp helper for Zoom Earth-style continuous Temperature & Humidity fields.
- */
-function sampleTempRgb(tempC: number): [number, number, number] {
-  // 16°C (cool blue) -> 24°C (green-teal) -> 29°C (amber-gold) -> 34°C (orange) -> 40°C (crimson)
-  const stops: Array<[number, [number, number, number]]> = [
-    [16, [56, 189, 248]],
-    [22, [52, 211, 153]],
-    [27, [250, 204, 21]],
-    [32, [249, 115, 22]],
-    [38, [220, 38, 38]],
-  ];
-  if (tempC <= stops[0][0]) return stops[0][1];
-  if (tempC >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
-  for (let i = 0; i < stops.length - 1; i++) {
-    const [t0, c0] = stops[i];
-    const [t1, c1] = stops[i + 1];
-    if (tempC >= t0 && tempC <= t1) {
-      const f = (tempC - t0) / (t1 - t0);
-      return [
-        Math.round(c0[0] + (c1[0] - c0[0]) * f),
-        Math.round(c0[1] + (c1[1] - c0[1]) * f),
-        Math.round(c0[2] + (c1[2] - c0[2]) * f),
-      ];
-    }
-  }
-  return [249, 115, 22];
-}
-
-function sampleHumRgb(humPct: number): [number, number, number] {
-  const stops: Array<[number, [number, number, number]]> = [
-    [30, [217, 179, 114]],
-    [55, [56, 189, 248]],
-    [75, [14, 165, 233]],
-    [90, [37, 99, 235]],
-    [100, [99, 102, 241]],
-  ];
-  if (humPct <= stops[0][0]) return stops[0][1];
-  if (humPct >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
-  for (let i = 0; i < stops.length - 1; i++) {
-    const [h0, c0] = stops[i];
-    const [h1, c1] = stops[i + 1];
-    if (humPct >= h0 && humPct <= h1) {
-      const f = (humPct - h0) / (h1 - h0);
-      return [
-        Math.round(c0[0] + (c1[0] - c0[0]) * f),
-        Math.round(c0[1] + (c1[1] - c0[1]) * f),
-        Math.round(c0[2] + (c1[2] - c0[2]) * f),
-      ];
-    }
-  }
-  return [14, 165, 233];
-}
-
-/**
- * Geo-anchored Zoom Earth-style Canvas Layer for Wind streamlines,
- * smooth Temperature thermal fields + isotherms, and Humidity fields.
- * Stays razor-sharp at every zoom level (z=3..18) and tracks pan/zoom smoothly.
- */
-function ZoomEarthCanvasLayer({
-  overlay,
-  playing,
-  windSpeed,
-  windDir,
-  temp,
-  humidity,
-  stationLat,
-  stationLng,
+function MapController({
+  lat,
+  lng,
+  recenterNonce,
+  zoomActionRef,
 }: {
-  overlay: OverlayMode;
-  playing: boolean;
-  windSpeed: number | null;
-  windDir: number | null;
-  temp: number | null;
-  humidity: number | null;
-  stationLat: number;
-  stationLng: number;
+  lat: number;
+  lng: number;
+  recenterNonce: number;
+  zoomActionRef: React.MutableRefObject<{ zoomIn: () => void; zoomOut: () => void } | null>;
 }) {
   const map = useMap();
 
   useEffect(() => {
-    if (overlay !== "wind" && overlay !== "temp" && overlay !== "humidity") {
-      return;
+    zoomActionRef.current = {
+      zoomIn: () => map.zoomIn(),
+      zoomOut: () => map.zoomOut(),
+    };
+  }, [map, zoomActionRef]);
+
+  useEffect(() => {
+    if (recenterNonce > 0) {
+      map.flyTo([lat, lng], 10, { duration: 0.75 });
     }
+    const t = window.setTimeout(() => map.invalidateSize(), 150);
+    return () => window.clearTimeout(t);
+  }, [map, lat, lng, recenterNonce]);
+
+  return null;
+}
+
+/**
+ * Zoom Earth-Grade Meteorological Canvas Renderer:
+ * - Bilinear interpolated scalar heatmaps from real Open-Meteo GFS/ICON grid + live ESP32 fusion
+ * - Smooth Marching-Squares contour isobars/isotherms (for Pressure & Temperature)
+ * - 420-particle curved Wind Streamline engine driven by real 2D (u, v) wind vectors
+ */
+function ZoomEarthFieldCanvas({
+  overlay,
+  playing,
+  grid,
+  stationLat,
+  stationLng,
+  stationTemp,
+  stationHum,
+  stationWindKmh,
+  stationWindDir,
+}: {
+  overlay: OverlayMode;
+  playing: boolean;
+  grid: WeatherGrid | null;
+  stationLat: number;
+  stationLng: number;
+  stationTemp: number | null;
+  stationHum: number | null;
+  stationWindKmh: number | null;
+  stationWindDir: number | null;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    const isScalar =
+      overlay === "temp" || overlay === "humidity" || overlay === "pressure";
+    const isWind = overlay === "wind";
+    if (!isScalar && !isWind) return;
 
     const container = map.getContainer();
     const canvas = document.createElement("canvas");
     canvas.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:418;";
+      "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:416;";
     container.appendChild(canvas);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
@@ -180,181 +333,272 @@ function ZoomEarthCanvasLayer({
       return;
     }
 
-    let w = container.clientWidth || 640;
-    let h = container.clientHeight || 420;
+    let w = container.clientWidth || 720;
+    let h = container.clientHeight || 480;
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = container.clientWidth || 640;
-      h = container.clientHeight || 420;
+      w = container.clientWidth || 720;
+      h = container.clientHeight || 480;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
 
-    // Compute realistic local station coverage circle in screen pixels (~1.5 km radius, clamped for visibility)
-    const getCoverageCircle = () => {
-      const center = map.latLngToContainerPoint([stationLat, stationLng]);
-      // ~0.0135 deg lat ≈ 1.5 km
-      const edge = map.latLngToContainerPoint([stationLat + 0.0135, stationLng]);
-      const geoR = Math.hypot(edge.x - center.x, edge.y - center.y);
-      const radius = Math.max(46, Math.min(Math.min(w, h) * 0.42, geoR));
-      return { cx: center.x, cy: center.y, r: radius };
+    const station = {
+      lat: stationLat,
+      lng: stationLng,
+      temp: stationTemp,
+      hum: stationHum,
+      windKmh: stationWindKmh,
+      windDir: stationWindDir,
     };
 
-    const spawnInRadius = () => {
-      const { cx, cy, r } = getCoverageCircle();
-      const angle = Math.random() * Math.PI * 2;
-      const dist = Math.sqrt(Math.random()) * r * 0.94;
-      return {
-        x: cx + Math.cos(angle) * dist,
-        y: cy + Math.sin(angle) * dist,
-        age: Math.floor(Math.random() * 55),
-        maxAge: 45 + Math.floor(Math.random() * 45),
-      };
-    };
-
-    const particles = Array.from({ length: 75 }, spawnInRadius);
-
-    // Render soft radial atmospheric zone strictly within station coverage radius
-    const renderLocalZone = (phase: number) => {
+    const renderScalar = () => {
       ctx.clearRect(0, 0, w, h);
-      const { cx, cy, r } = getCoverageCircle();
-      const isTemp = overlay === "temp";
-      const val = isTemp
-        ? isFiniteNumber(temp)
-          ? temp
-          : 29.0
-        : isFiniteNumber(humidity)
-        ? humidity
-        : 75.0;
-      const [rr, gg, bb] = isTemp ? sampleTempRgb(val) : sampleHumRgb(val);
-      const pulse = 1 + 0.03 * Math.sin(phase);
-      const pr = r * pulse;
+      const cols = 64;
+      const rows = 40;
+      const off = document.createElement("canvas");
+      off.width = cols;
+      off.height = rows;
+      const octx = off.getContext("2d");
+      if (!octx) return;
 
-      const grad = ctx.createRadialGradient(cx, cy, pr * 0.08, cx, cy, pr);
-      grad.addColorStop(0, `rgba(${rr}, ${gg}, ${bb}, 0.50)`);
-      grad.addColorStop(0.55, `rgba(${rr}, ${gg}, ${bb}, 0.28)`);
-      grad.addColorStop(0.85, `rgba(${rr}, ${gg}, ${bb}, 0.10)`);
-      grad.addColorStop(1, `rgba(${rr}, ${gg}, ${bb}, 0)`);
+      const img = octx.createImageData(cols, rows);
+      const vals = new Float32Array(cols * rows);
 
+      for (let r = 0; r < rows; r++) {
+        const py = (r / (rows - 1)) * h;
+        for (let c = 0; c < cols; c++) {
+          const px = (c / (cols - 1)) * w;
+          const ll = map.containerPointToLatLng([px, py]);
+          const s = sampleGridAt(grid, ll.lat, ll.lng, station);
+          const v =
+            overlay === "temp"
+              ? s.temp
+              : overlay === "humidity"
+              ? s.hum
+              : s.pressure;
+          vals[r * cols + c] = v;
+
+          const rgb =
+            overlay === "temp"
+              ? lerpRgb(TEMP_STOPS, v)
+              : overlay === "humidity"
+              ? lerpRgb(HUM_STOPS, v)
+              : lerpRgb(PRESSURE_STOPS, v);
+          const idx = (r * cols + c) * 4;
+          img.data[idx] = rgb[0];
+          img.data[idx + 1] = rgb[1];
+          img.data[idx + 2] = rgb[2];
+          img.data[idx + 3] = overlay === "pressure" ? 132 : 128;
+        }
+      }
+
+      octx.putImageData(img, 0, 0);
       ctx.save();
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(off, 0, 0, w, h);
 
-      // Subtle dashed radius boundary ring (1.5 km)
-      ctx.strokeStyle = `rgba(${rr}, ${gg}, ${bb}, 0.65)`;
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
+      // Smooth Marching-Squares contour lines for Pressure (isobars) & Temperature
+      if (overlay === "pressure" || overlay === "temp") {
+        const step = overlay === "pressure" ? 1.0 : 2.0;
+        let minV = Infinity;
+        let maxV = -Infinity;
+        for (let i = 0; i < vals.length; i++) {
+          if (vals[i] < minV) minV = vals[i];
+          if (vals[i] > maxV) maxV = vals[i];
+        }
+        const firstLevel = Math.ceil(minV / step) * step;
+        const cellW = w / (cols - 1);
+        const cellH = h / (rows - 1);
+
+        ctx.strokeStyle =
+          overlay === "pressure"
+            ? "rgba(255, 255, 255, 0.52)"
+            : "rgba(255, 255, 255, 0.2)";
+        ctx.lineWidth = overlay === "pressure" ? 1.25 : 0.9;
+        ctx.lineCap = "round";
+
+        for (let lv = firstLevel; lv <= maxV; lv += step) {
+          ctx.beginPath();
+          let labelPlaced = false;
+          for (let r = 0; r < rows - 1; r++) {
+            for (let c = 0; c < cols - 1; c++) {
+              const a = vals[r * cols + c];
+              const b = vals[r * cols + (c + 1)];
+              const d = vals[(r + 1) * cols + c];
+              const e = vals[(r + 1) * cols + (c + 1)];
+              const pts: Array<[number, number]> = [];
+              const x0 = c * cellW;
+              const y0 = r * cellH;
+              if ((a < lv) !== (b < lv)) {
+                pts.push([x0 + ((lv - a) / (b - a)) * cellW, y0]);
+              }
+              if ((b < lv) !== (e < lv)) {
+                pts.push([x0 + cellW, y0 + ((lv - b) / (e - b)) * cellH]);
+              }
+              if ((d < lv) !== (e < lv)) {
+                pts.push([x0 + ((lv - d) / (e - d)) * cellW, y0 + cellH]);
+              }
+              if ((a < lv) !== (d < lv)) {
+                pts.push([x0, y0 + ((lv - a) / (d - a)) * cellH]);
+              }
+              if (pts.length >= 2) {
+                ctx.moveTo(pts[0][0], pts[0][1]);
+                ctx.lineTo(pts[1][0], pts[1][1]);
+                if (
+                  !labelPlaced &&
+                  overlay === "pressure" &&
+                  c > 12 &&
+                  c < cols - 12 &&
+                  r > 6 &&
+                  r < rows - 8
+                ) {
+                  labelPlaced = true;
+                  ctx.save();
+                  ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+                  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+                  ctx.shadowColor = "rgba(0,0,0,0.65)";
+                  ctx.shadowBlur = 4;
+                  ctx.fillText(String(Math.round(lv)), pts[0][0] + 4, pts[0][1] - 3);
+                  ctx.restore();
+                }
+              }
+            }
+          }
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     };
 
-    let raf = 0;
-    let frame = 0;
+    // Wind particle streamlines driven by real interpolated 2D wind field
+    const particles = Array.from({ length: 380 }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      age: Math.floor(Math.random() * 80),
+      maxAge: 65 + Math.floor(Math.random() * 65),
+    }));
 
-    const draw = () => {
-      if (playing) frame += 1;
+    // Precompute coarse screen-space (u, v) velocity lookup for 60fps zero-jank streamlines
+    const vCols = 28;
+    const vRows = 18;
+    let velU = new Float32Array(vCols * vRows);
+    let velV = new Float32Array(vCols * vRows);
+    let velSpd = new Float32Array(vCols * vRows);
 
-      if (overlay === "temp" || overlay === "humidity") {
-        if (frame % 4 === 0) {
-          renderLocalZone(frame * 0.04);
+    const rebuildWindLookup = () => {
+      velU = new Float32Array(vCols * vRows);
+      velV = new Float32Array(vCols * vRows);
+      velSpd = new Float32Array(vCols * vRows);
+      for (let r = 0; r < vRows; r++) {
+        const py = (r / (vRows - 1)) * h;
+        for (let c = 0; c < vCols; c++) {
+          const px = (c / (vCols - 1)) * w;
+          const ll = map.containerPointToLatLng([px, py]);
+          const s = sampleGridAt(grid, ll.lat, ll.lng, station);
+          const idx = r * vCols + c;
+          velU[idx] = s.u;
+          velV[idx] = -s.v; // screen Y increases downward
+          velSpd[idx] = s.windKmh;
         }
-      } else if (overlay === "wind") {
-        const { cx, cy, r } = getCoverageCircle();
+      }
+    };
+
+    let raf = 0;
+    if (isScalar) {
+      renderScalar();
+    } else if (isWind) {
+      rebuildWindLookup();
+      const stepWind = () => {
         if (playing) {
           ctx.globalCompositeOperation = "destination-in";
-          ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.92)";
           ctx.fillRect(0, 0, w, h);
           ctx.globalCompositeOperation = "source-over";
 
-          const fromDeg = isFiniteNumber(windDir) ? windDir : 90;
-          const toRad = (((fromDeg + 180) % 360) - 90) * (Math.PI / 180);
-          const spd = isFiniteNumber(windSpeed) ? windSpeed : 0.8;
-          const v = Math.max(0.8, Math.min(3.8, 0.8 + spd * 0.5));
-          const vx = Math.cos(toRad) * v;
-          const vy = Math.sin(toRad) * v;
-
-          ctx.save();
-          // Clip streamlines strictly inside station coverage circle
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.clip();
-
-          ctx.strokeStyle =
-            spd >= 6
-              ? "rgba(253, 224, 71, 0.9)"
-              : "rgba(224, 242, 254, 0.9)";
-          ctx.lineWidth = spd >= 4 ? 1.8 : 1.35;
           ctx.lineCap = "round";
-
           for (const p of particles) {
-            const nx = p.x + vx + Math.sin((p.y + frame * 0.5) * 0.015) * 0.25;
-            const ny = p.y + vy + Math.cos((p.x + frame * 0.5) * 0.015) * 0.25;
+            const gx = Math.max(0, Math.min(vCols - 1.001, (p.x / w) * (vCols - 1)));
+            const gy = Math.max(0, Math.min(vRows - 1.001, (p.y / h) * (vRows - 1)));
+            const r0 = Math.floor(gy);
+            const c0 = Math.floor(gx);
+            const idx = r0 * vCols + c0;
+            const u = velU[idx];
+            const v = velV[idx];
+            const spd = velSpd[idx];
+
+            const scale = 0.14;
+            const mag = Math.hypot(u, v) || 1;
+            const stepMag = Math.max(0.95, Math.min(3.6, mag * scale));
+            const nx = p.x + (u / mag) * stepMag;
+            const ny = p.y + (v / mag) * stepMag;
+
+            const [rr, gg, bb] = lerpRgb(WIND_STOPS, spd);
+            ctx.strokeStyle =
+              spd < 18
+                ? "rgba(241, 245, 249, 0.84)"
+                : `rgba(${rr}, ${gg}, ${bb}, 0.92)`;
+            ctx.lineWidth = spd >= 25 ? 1.8 : 1.25;
+
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(nx, ny);
             ctx.stroke();
+
             p.x = nx;
             p.y = ny;
             p.age += 1;
-            const d = Math.hypot(p.x - cx, p.y - cy);
-            if (p.age > p.maxAge || d > r * 0.98) {
-              const respawn = spawnInRadius();
-              p.x = respawn.x;
-              p.y = respawn.y;
+            if (p.age > p.maxAge || p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) {
+              p.x = Math.random() * w;
+              p.y = Math.random() * h;
               p.age = 0;
             }
           }
-          ctx.restore();
-
-          // Soft radius ring
-          ctx.save();
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash([5, 5]);
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
         }
-      }
-
-      raf = window.requestAnimationFrame(draw);
-    };
-
-    const onMapMove = () => {
-      if (overlay === "temp" || overlay === "humidity") {
-        renderLocalZone(frame * 0.04);
-      } else {
-        ctx.clearRect(0, 0, w, h);
-        for (const p of particles) {
-          const sp = spawnInRadius();
-          p.x = sp.x;
-          p.y = sp.y;
-        }
-      }
-    };
-
-    if (overlay === "temp" || overlay === "humidity") {
-      renderLocalZone(0);
+        raf = window.requestAnimationFrame(stepWind);
+      };
+      raf = window.requestAnimationFrame(stepWind);
     }
 
+    const onMoveEnd = () => {
+      if (isScalar) {
+        renderScalar();
+      } else if (isWind) {
+        ctx.clearRect(0, 0, w, h);
+        rebuildWindLookup();
+      }
+    };
+
+    const onMoveStart = () => {
+      if (isWind) ctx.clearRect(0, 0, w, h);
+    };
+
     map.on("resize", resize);
-    map.on("move zoom moveend zoomend", onMapMove);
-    raf = window.requestAnimationFrame(draw);
+    map.on("movestart zoomstart", onMoveStart);
+    map.on("moveend zoomend resize", onMoveEnd);
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      if (raf) window.cancelAnimationFrame(raf);
       map.off("resize", resize);
-      map.off("move zoom moveend zoomend", onMapMove);
+      map.off("movestart zoomstart", onMoveStart);
+      map.off("moveend zoomend resize", onMoveEnd);
       canvas.remove();
     };
-  }, [map, overlay, playing, windSpeed, windDir, temp, humidity, stationLat, stationLng]);
+  }, [
+    map,
+    overlay,
+    playing,
+    grid,
+    stationLat,
+    stationLng,
+    stationTemp,
+    stationHum,
+    stationWindKmh,
+    stationWindDir,
+  ]);
 
   return null;
 }
@@ -372,13 +616,15 @@ export default function WeatherMap({
   const [cloudFrames, setCloudFrames] = useState<WeatherFrame[]>([]);
   const [frameIdx, setFrameIdx] = useState(0);
   const [recenterNonce, setRecenterNonce] = useState(0);
+  const [weatherGrid, setWeatherGrid] = useState<WeatherGrid | null>(null);
+  const zoomActionRef = useRef<{ zoomIn: () => void; zoomOut: () => void } | null>(null);
 
   const geoPlace = useReverseGeocode(
     gpsPosition?.latitude,
     gpsPosition?.longitude
   );
 
-  // Fetch RainViewer 512px HD Precipitation Radar & Infrared Cloud Satellite frames
+  // 1. Fetch live RainViewer 512px HD Radar & Satellite Infrared Clouds
   useEffect(() => {
     let alive = true;
     fetch("https://api.rainviewer.com/public/weather-maps.json")
@@ -406,13 +652,75 @@ export default function WeatherMap({
         }));
         if (combinedClouds.length > 0) setCloudFrames(combinedClouds);
       })
-      .catch(() => {
-        // optional live weather layer
-      });
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, []);
+
+  // 2. Fetch real Open-Meteo (ICON/GFS) 5x4 regional grid around station (zero API key!)
+  const stationLat = gpsPosition?.latitude ?? null;
+  const stationLng = gpsPosition?.longitude ?? null;
+
+  useEffect(() => {
+    if (!isFiniteNumber(stationLat) || !isFiniteNumber(stationLng)) return;
+    let alive = true;
+    const rows = 4;
+    const cols = 5;
+    const latSpan = 4.2;
+    const lngSpan = 6.4;
+    const lats: number[] = [];
+    const lngs: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      lats.push(Number((stationLat - latSpan / 2 + (r * latSpan) / (rows - 1)).toFixed(3)));
+    }
+    for (let c = 0; c < cols; c++) {
+      lngs.push(Number((stationLng - lngSpan / 2 + (c * lngSpan) / (cols - 1)).toFixed(3)));
+    }
+
+    const qLats: number[] = [];
+    const qLngs: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        qLats.push(lats[r]);
+        qLngs.push(lngs[c]);
+      }
+    }
+
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${qLats.join(",")}&longitude=${qLngs.join(",")}&current=temperature_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m&timezone=Asia%2FJakarta`;
+
+    fetch(url)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!alive || !Array.isArray(data) || data.length !== rows * cols) return;
+        const points: GridPoint[] = data.map((item, i) => {
+          const cur = item?.current ?? {};
+          const temp = typeof cur.temperature_2m === "number" ? cur.temperature_2m : 29;
+          const hum = typeof cur.relative_humidity_2m === "number" ? cur.relative_humidity_2m : 75;
+          const pressure = typeof cur.pressure_msl === "number" ? cur.pressure_msl : 1011;
+          const windKmh = typeof cur.wind_speed_10m === "number" ? cur.wind_speed_10m : 8;
+          const windDir = typeof cur.wind_direction_10m === "number" ? cur.wind_direction_10m : 110;
+          const { u, v } = windToUv(windKmh, windDir);
+          return {
+            lat: qLats[i],
+            lng: qLngs[i],
+            temp,
+            hum,
+            pressure,
+            windKmh,
+            windDir,
+            u,
+            v,
+          };
+        });
+        setWeatherGrid({ lats, lngs, rows, cols, points });
+      })
+      .catch(() => {});
+
+    return () => {
+      alive = false;
+    };
+  }, [stationLat, stationLng]);
 
   const activeFrames =
     overlay === "radar"
@@ -432,6 +740,36 @@ export default function WeatherMap({
   useEffect(() => {
     setFrameIdx(0);
   }, [overlay]);
+
+  const latestWindMs = latestData?.wind_speed;
+  const latestWindKmh = isFiniteNumber(latestWindMs) ? latestWindMs * 3.6 : null;
+  const latestTemp = latestData?.temperature;
+  const latestHum = latestData?.humidity;
+
+  // Regional city badges sampled from the real Open-Meteo grid (like Zoom Earth)
+  const cityBadges = useMemo(() => {
+    if (!weatherGrid || !gpsPosition) return [];
+    const st = {
+      lat: gpsPosition.latitude,
+      lng: gpsPosition.longitude,
+      temp: latestTemp ?? null,
+      hum: latestHum ?? null,
+      windKmh: latestWindKmh,
+      windDir: latestData?.wind_direction ?? null,
+    };
+    return REFERENCE_CITIES.map((city) => {
+      const s = sampleGridAt(weatherGrid, city.lat, city.lng, st);
+      const valText =
+        overlay === "pressure"
+          ? `${Math.round(s.pressure)}`
+          : overlay === "humidity"
+          ? `${Math.round(s.hum)}%`
+          : overlay === "wind"
+          ? `${Math.round(s.windKmh)}`
+          : `${Math.round(s.temp)}°`;
+      return { ...city, valText };
+    });
+  }, [weatherGrid, gpsPosition, overlay, latestTemp, latestHum, latestWindKmh, latestData?.wind_direction]);
 
   if (!gpsPosition) {
     return (
@@ -459,10 +797,6 @@ export default function WeatherMap({
   }
 
   const compass = degreesToCompass16(latestData?.wind_direction);
-  const latestWindSpeed = latestData?.wind_speed;
-  const latestTemp = latestData?.temperature;
-  const latestHum = latestData?.humidity;
-
   const currentFrame =
     activeFrames.length > 0
       ? activeFrames[frameIdx % activeFrames.length]
@@ -470,11 +804,22 @@ export default function WeatherMap({
 
   const stationBadgeText =
     overlay === "temp" && isFiniteNumber(latestTemp)
-      ? `${latestTemp.toFixed(1)}°C`
+      ? `${latestTemp.toFixed(1)}°`
       : overlay === "humidity" && isFiniteNumber(latestHum)
       ? `${latestHum.toFixed(0)}%`
-      : overlay === "wind" && isFiniteNumber(latestWindSpeed)
-      ? `${latestWindSpeed.toFixed(1)} m/s`
+      : overlay === "wind" && isFiniteNumber(latestWindMs)
+      ? `${latestWindMs.toFixed(1)} m/s`
+      : overlay === "pressure"
+      ? `${Math.round(
+          sampleGridAt(weatherGrid, gpsPosition.latitude, gpsPosition.longitude, {
+            lat: gpsPosition.latitude,
+            lng: gpsPosition.longitude,
+            temp: latestTemp ?? null,
+            hum: latestHum ?? null,
+            windKmh: latestWindKmh,
+            windDir: latestData?.wind_direction ?? null,
+          }).pressure
+        )} hPa`
       : isFiniteNumber(latestTemp)
       ? `${latestTemp.toFixed(1)}°`
       : "LIVE";
@@ -492,37 +837,35 @@ export default function WeatherMap({
           </span>
         </div>
         <div className="ze-toolbar-actions">
-          <button
-            type="button"
-            className="ze-mini-btn"
-            onClick={() => setRecenterNonce((n) => n + 1)}
-            title="Pusatkan ke posisi alat METEORA"
-          >
-            <Crosshair size={13} /> Pusatkan Alat
-          </button>
+          <span className="ze-model-pill">ICON / GFS + ESP32</span>
         </div>
       </div>
 
       <div className="aw-map-frame ze-map-frame">
-        {/* Zoom Earth Floating Dark-Glass Layer Sidebar (Left) */}
-        <aside className="ze-layer-dock" aria-label="Pilih lapisan cuaca">
+        {/* Zoom Earth Floating Dark-Slate Sidebar (Left) */}
+        <aside className="ze-layer-dock" aria-label="Lapisan peta Zoom Earth">
+          <div className="ze-dock-brand">
+            <span className="ze-brand-orb" />
+            <span>METEORA EARTH</span>
+          </div>
+
           <div className="ze-dock-section">LIVE MAPS</div>
           <button
             type="button"
             className={overlay === "clouds" ? "active" : ""}
             onClick={() => setOverlay("clouds")}
           >
-            <Cloud size={14} /> <span>Satelit Awan</span>
+            <Cloud size={14} /> <span>Satelit</span>
           </button>
           <button
             type="button"
             className={overlay === "radar" ? "active" : ""}
             onClick={() => setOverlay("radar")}
           >
-            <CloudRain size={14} /> <span>Radar Hujan</span>
+            <CloudRain size={14} /> <span>Radar</span>
           </button>
 
-          <div className="ze-dock-section">SENSOR LAYER</div>
+          <div className="ze-dock-section">FORECAST MAPS</div>
           <button
             type="button"
             className={overlay === "wind" ? "active" : ""}
@@ -546,6 +889,13 @@ export default function WeatherMap({
           </button>
           <button
             type="button"
+            className={overlay === "pressure" ? "active" : ""}
+            onClick={() => setOverlay("pressure")}
+          >
+            <Gauge size={14} /> <span>Tekanan</span>
+          </button>
+          <button
+            type="button"
             className={overlay === "none" ? "active" : ""}
             onClick={() => setOverlay("none")}
           >
@@ -553,38 +903,54 @@ export default function WeatherMap({
           </button>
         </aside>
 
-        {/* Top-Right Basemap Switcher */}
-        <div className="aw-map-basemap-pill">
+        {/* Zoom Earth Right-Side Vertical Circular Action Rail */}
+        <div className="ze-right-rail">
           <button
             type="button"
-            className={baseMap === "satellite" ? "active" : ""}
-            onClick={() => setBaseMap("satellite")}
-            title="Citra Satelit Hybrid"
+            onClick={() => setBaseMap((m) => (m === "satellite" ? "street" : "satellite"))}
+            title={baseMap === "satellite" ? "Ganti ke Peta Jalan" : "Ganti ke Citra Satelit"}
+            aria-label="Ganti peta dasar"
           >
-            <Satellite size={13} /> Satelit
+            {baseMap === "satellite" ? <MapIcon size={16} /> : <Satellite size={16} />}
           </button>
           <button
             type="button"
-            className={baseMap === "street" ? "active" : ""}
-            onClick={() => setBaseMap("street")}
-            title="Peta Jalan HD"
+            onClick={() => setRecenterNonce((n) => n + 1)}
+            title="Pusatkan ke posisi alat METEORA"
+            aria-label="Pusatkan ke alat"
           >
-            <MapIcon size={13} /> Peta
+            <Crosshair size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.zoomIn()}
+            title="Perbesar"
+            aria-label="Perbesar peta"
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.zoomOut()}
+            title="Perkecil"
+            aria-label="Perkecil peta"
+          >
+            <Minus size={16} />
           </button>
         </div>
 
-        {/* Zoom Earth Bottom-Left Color Legend Scale */}
+        {/* Zoom Earth Bottom-Left Color Scale Legend */}
         {overlay !== "none" && (
-          <div className={`ze-legend ze-legend-${overlay}`}>
+          <div className="ze-legend">
             {overlay === "temp" && (
               <>
                 <span className="ze-legend-unit">°C</span>
                 <div className="ze-legend-bar ze-bar-temp">
-                  <span>16</span>
-                  <span>22</span>
+                  <span>10</span>
+                  <span>20</span>
                   <span>27</span>
-                  <span>32</span>
-                  <span>38</span>
+                  <span>33</span>
+                  <span>40</span>
                 </div>
               </>
             )}
@@ -592,23 +958,35 @@ export default function WeatherMap({
               <>
                 <span className="ze-legend-unit">%</span>
                 <div className="ze-legend-bar ze-bar-hum">
-                  <span>30</span>
-                  <span>55</span>
-                  <span>75</span>
-                  <span>90</span>
-                  <span>100</span>
+                  <span>20</span>
+                  <span>45</span>
+                  <span>65</span>
+                  <span>82</span>
+                  <span>95</span>
+                </div>
+              </>
+            )}
+            {overlay === "pressure" && (
+              <>
+                <span className="ze-legend-unit">hPa</span>
+                <div className="ze-legend-bar ze-bar-pressure">
+                  <span>995</span>
+                  <span>1006</span>
+                  <span>1012</span>
+                  <span>1018</span>
+                  <span>1028</span>
                 </div>
               </>
             )}
             {overlay === "wind" && (
               <>
-                <span className="ze-legend-unit">m/s</span>
+                <span className="ze-legend-unit">km/j</span>
                 <div className="ze-legend-bar ze-bar-wind">
                   <span>0</span>
-                  <span>2</span>
-                  <span>5</span>
-                  <span>8</span>
                   <span>12</span>
+                  <span>25</span>
+                  <span>40</span>
+                  <span>60</span>
                 </div>
               </>
             )}
@@ -642,32 +1020,32 @@ export default function WeatherMap({
               type="button"
               className="aw-play-btn"
               onClick={() => setPlaying((p) => !p)}
-              aria-label={playing ? "Jeda animasi cuaca" : "Putar animasi cuaca"}
+              aria-label={playing ? "Jeda animasi" : "Putar animasi"}
             >
               {playing ? <Pause size={13} /> : <Play size={13} />}
             </button>
             <span className="aw-player-label">
               {overlay === "radar" && currentFrame ? (
                 <>
-                  Radar Hujan · <b>{formatFrameTimeWib(currentFrame.time)}</b>
+                  Radar · <b>{formatFrameTimeWib(currentFrame.time)}</b>
                 </>
               ) : overlay === "clouds" && currentFrame ? (
                 <>
-                  Satelit Awan · <b>{formatFrameTimeWib(currentFrame.time)}</b>
+                  Satelit · <b>{formatFrameTimeWib(currentFrame.time)}</b>
                 </>
               ) : overlay === "wind" ? (
                 <>
-                  Aliran Angin ·{" "}
+                  Angin ·{" "}
                   <b>
-                    {isFiniteNumber(latestWindSpeed)
-                      ? `${latestWindSpeed.toFixed(1)} m/s`
+                    {isFiniteNumber(latestWindMs)
+                      ? `${latestWindMs.toFixed(1)} m/s`
                       : "0.0 m/s"}
                     {compass ? ` ${compass.code}` : ""}
                   </b>
                 </>
               ) : overlay === "temp" ? (
                 <>
-                  Medan Suhu ·{" "}
+                  Suhu ·{" "}
                   <b>
                     {isFiniteNumber(latestTemp)
                       ? `${latestTemp.toFixed(1)}°C`
@@ -679,12 +1057,14 @@ export default function WeatherMap({
                   Kelembapan ·{" "}
                   <b>
                     {isFiniteNumber(latestHum)
-                      ? `${latestHum.toFixed(0)}% RH`
+                      ? `${latestHum.toFixed(0)}%`
                       : "—"}
                   </b>
                 </>
               ) : (
-                "Memuat lapisan cuaca…"
+                <>
+                  Tekanan · <b>{stationBadgeText}</b>
+                </>
               )}
             </span>
           </div>
@@ -692,9 +1072,9 @@ export default function WeatherMap({
 
         <MapContainer
           center={[gpsPosition.latitude, gpsPosition.longitude]}
-          zoom={10}
+          zoom={7}
           scrollWheelZoom={true}
-          zoomControl={true}
+          zoomControl={false}
           className="leaflet-map ze-leaflet-map"
           minZoom={4}
           maxZoom={18}
@@ -707,14 +1087,13 @@ export default function WeatherMap({
                 maxNativeZoom={18}
                 maxZoom={18}
               />
-              {/* 100% Free Esri Labels & Boundaries (zero API key / zero watermark) */}
               <TileLayer
                 attribution="Labels &copy; Esri"
                 url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
                 maxNativeZoom={18}
                 maxZoom={18}
                 zIndex={430}
-                opacity={0.9}
+                opacity={0.92}
               />
             </>
           ) : (
@@ -726,7 +1105,7 @@ export default function WeatherMap({
             />
           )}
 
-          {/* Smooth 512px Retina RainViewer tiles with maxNativeZoom cap & smooth blur */}
+          {/* Live RainViewer 512px Retina Satellite Clouds & Precipitation Radar */}
           {currentFrame && (overlay === "radar" || overlay === "clouds") && (
             <TileLayer
               key={currentFrame.url}
@@ -734,41 +1113,67 @@ export default function WeatherMap({
               url={currentFrame.url}
               maxNativeZoom={overlay === "clouds" ? 6 : 7}
               maxZoom={18}
-              opacity={overlay === "clouds" ? 0.6 : 0.72}
+              opacity={overlay === "clouds" ? 0.62 : 0.75}
               zIndex={412}
               className="ze-smooth-weather-tile"
             />
           )}
 
-          <ZoomEarthCanvasLayer
+          <ZoomEarthFieldCanvas
             overlay={overlay}
             playing={playing}
-            windSpeed={latestData?.wind_speed ?? null}
-            windDir={latestData?.wind_direction ?? null}
-            temp={latestData?.temperature ?? null}
-            humidity={latestData?.humidity ?? null}
+            grid={weatherGrid}
             stationLat={gpsPosition.latitude}
             stationLng={gpsPosition.longitude}
+            stationTemp={latestTemp ?? null}
+            stationHum={latestHum ?? null}
+            stationWindKmh={latestWindKmh}
+            stationWindDir={latestData?.wind_direction ?? null}
           />
 
-          <MapViewportSync
+          <MapController
             lat={gpsPosition.latitude}
             lng={gpsPosition.longitude}
             recenterNonce={recenterNonce}
+            zoomActionRef={zoomActionRef}
           />
 
-          {/* Outer ambient halo ring */}
+          {/* Regional City Weather Pills (Zoom Earth style) */}
+          {overlay !== "none" &&
+            cityBadges.map((city) => (
+              <CircleMarker
+                key={city.name}
+                center={[city.lat, city.lng]}
+                radius={2.5}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 1,
+                  fillColor: "#ffffff",
+                  fillOpacity: 0.7,
+                }}
+              >
+                <LeafletTooltip
+                  permanent
+                  direction="top"
+                  offset={[0, -4]}
+                  className="ze-city-pill"
+                >
+                  <span>{city.name}</span>
+                  <b>{city.valText}</b>
+                </LeafletTooltip>
+              </CircleMarker>
+            ))}
+
+          {/* Live ESP32 METEORA Station Marker */}
           <CircleMarker
             center={[gpsPosition.latitude, gpsPosition.longitude]}
-            radius={18}
+            radius={16}
             pathOptions={{
               color: "transparent",
               fillColor: online ? "#38bdf8" : "#94a3b8",
-              fillOpacity: 0.22,
+              fillOpacity: 0.24,
             }}
           />
-
-          {/* Core station beacon with Zoom Earth live floating badge */}
           <CircleMarker
             center={[gpsPosition.latitude, gpsPosition.longitude]}
             radius={7}
@@ -819,8 +1224,8 @@ export default function WeatherMap({
                   <span>
                     Angin
                     <strong>
-                      {isFiniteNumber(latestWindSpeed)
-                        ? `${latestWindSpeed.toFixed(2)} m/s`
+                      {isFiniteNumber(latestWindMs)
+                        ? `${latestWindMs.toFixed(2)} m/s`
                         : "—"}
                     </strong>
                   </span>
