@@ -589,16 +589,6 @@ export default function DashboardPage() {
 
           <dl className="m-tech-list m-tech-list-spaced">
             <div>
-              <dt>Nilai ADC Mentah (uv_raw)</dt>
-              <dd>
-                {!isOnline
-                  ? "0 (Offline)"
-                  : isFiniteNumber(latestData?.uv_raw)
-                  ? latestData.uv_raw
-                  : "—"}
-              </dd>
-            </div>
-            <div>
               <dt>Tegangan Analog (uv_voltage)</dt>
               <dd>
                 {!isOnline
@@ -614,14 +604,6 @@ export default function DashboardPage() {
                 {uvEffectiveCalibrated
                   ? "Terkalibrasi (dikonfirmasi)"
                   : "Belum terkalibrasi"}
-              </dd>
-            </div>
-            <div>
-              <dt>Riwayat Terakhir UV</dt>
-              <dd>
-                {lastUv && lastUvSummaryText
-                  ? `${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
-                  : "Belum ada data"}
               </dd>
             </div>
           </dl>
@@ -720,12 +702,27 @@ export default function DashboardPage() {
         <BMKGReference />
       </div>
 
-      {/* 7. Telemetry History (MSN Weather-style Scrollable Cards + Table Toggle) */}
+      {/* 7. Telemetry History (15-Minute Intervals · MSN Scrollable Cards + Table Toggle) */}
+      {(() => {
+        const seenBuckets = new Set<number>();
+        const rows15Min = [...rows]
+          .reverse()
+          .filter((r) => {
+            const t = new Date(r.created_at).getTime();
+            if (!Number.isFinite(t)) return false;
+            const bucket = Math.floor(t / (15 * 60 * 1000));
+            if (seenBuckets.has(bucket)) return false;
+            seenBuckets.add(bucket);
+            return true;
+          })
+          .slice(0, 48);
+
+        return (
       <section className="m-panel">
         <div className="m-panel-head m-panel-head-wrap">
           <div>
             <h2>Riwayat Telemetry</h2>
-            <p>50 data terbaru · {rows.length} total</p>
+            <p>Interval setiap 15 menit · {rows15Min.length} slot</p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div className="m-segmented" role="group" aria-label="Mode riwayat telemetry">
@@ -755,7 +752,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {rows.length === 0 ? (
+        {rows15Min.length === 0 ? (
           <div className="m-empty-box">
             <strong>{EMPTY_MESSAGES.noTelemetry}</strong>
           </div>
@@ -773,10 +770,7 @@ export default function DashboardPage() {
             </button>
 
             <div className="msn-strip" ref={historyStripRef}>
-              {[...rows]
-                .reverse()
-                .slice(0, 30)
-                .map((r) => {
+              {rows15Min.map((r) => {
                   const dir = degreesToCompass16(r.wind_direction);
                   const d = new Date(r.created_at);
                   const wibH = Number.isFinite(d.getTime())
@@ -874,10 +868,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {[...rows]
-                  .reverse()
-                  .slice(0, 50)
-                  .map((r) => {
+                {rows15Min.map((r) => {
                     const dir = degreesToCompass16(r.wind_direction);
                     return (
                       <tr key={r.id}>
@@ -926,6 +917,8 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+        );
+      })()}
 
       <footer className="dash-footer">
         METEORA AIoT Weather Station · Data telemetry bersumber dari Supabase

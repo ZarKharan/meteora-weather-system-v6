@@ -552,15 +552,6 @@ export default function SensorInstrumentDeck({
                   </div>
                 </div>
               )}
-
-              <div className="m-last-history">
-                <Clock size={12} />
-                <span>
-                  {lastTemp
-                    ? `Riwayat terakhir: ${lastTemp.value.toFixed(1)} °C · ${formatTimestamp(lastTemp.createdAt)}`
-                    : "Riwayat terakhir: Belum ada data suhu"}
-                </span>
-              </div>
             </div>
 
             {/* Humidity Sub-Instrument */}
@@ -627,15 +618,6 @@ export default function SensorInstrumentDeck({
                   </div>
                 </div>
               )}
-
-              <div className="m-last-history">
-                <Clock size={12} />
-                <span>
-                  {lastHumidity
-                    ? `Riwayat terakhir: ${lastHumidity.value.toFixed(1)} %RH · ${formatTimestamp(lastHumidity.createdAt)}`
-                    : "Riwayat terakhir: Belum ada data RH"}
-                </span>
-              </div>
             </div>
           </div>
         </article>
@@ -736,15 +718,6 @@ export default function SensorInstrumentDeck({
                   </div>
                 </div>
               )}
-
-              <div className="m-last-history">
-                <Clock size={12} />
-                <span>
-                  {lastWind && lastWindSummaryText
-                    ? `Riwayat terakhir: ${lastWindSummaryText} · ${formatTimestamp(lastWind.createdAt)}`
-                    : "Riwayat terakhir: Belum ada data angin"}
-                </span>
-              </div>
             </div>
 
             {/* Compact Live Wind Vector Compass */}
@@ -818,17 +791,6 @@ export default function SensorInstrumentDeck({
                   </small>
                 </div>
               </div>
-
-              <div className="m-last-history">
-                <Clock size={12} />
-                <span>
-                  {lastWindDir && lastWindDirInfo
-                    ? `Riwayat terakhir: ${lastWindDirInfo.normalizedDegrees.toFixed(0)}° ${lastWindDirInfo.code} (${lastWindDirInfo.labelId}) · ${formatTimestamp(lastWindDir.createdAt)}`
-                    : lastWindVaneRaw
-                    ? `Riwayat terakhir: Raw ADC ${lastWindVaneRaw.value} · ${formatTimestamp(lastWindVaneRaw.createdAt)}`
-                    : "Riwayat terakhir: Belum ada data arah"}
-                </span>
-              </div>
             </div>
           </div>
         </article>
@@ -886,16 +848,6 @@ export default function SensorInstrumentDeck({
               </span>
               <div className="inst-uv-tech-chips" style={{ marginTop: 8 }}>
                 <span>
-                  ADC:{" "}
-                  <b>
-                    {!isOnline
-                      ? "0"
-                      : isFiniteNumber(latestData?.uv_raw)
-                      ? latestData.uv_raw
-                      : "—"}
-                  </b>
-                </span>
-                <span>
                   Tegangan:{" "}
                   <b>
                     {!isOnline
@@ -928,15 +880,6 @@ export default function SensorInstrumentDeck({
                 }}
               />
             </div>
-          </div>
-
-          <div className="m-last-history">
-            <Clock size={12} />
-            <span>
-              {lastUv && lastUvSummaryText
-                ? `Riwayat terakhir: ${lastUvSummaryText} · ${formatTimestamp(lastUv.createdAt)}`
-                : "Riwayat terakhir: Belum ada data UV"}
-            </span>
           </div>
         </article>
 
@@ -1029,103 +972,8 @@ export default function SensorInstrumentDeck({
               )}
             </div>
           </div>
-
-          <div className="m-last-history">
-            <Clock size={12} />
-            <span>
-              {gpsPosition
-                ? `Riwayat terakhir: ${gpsPosition.latitude.toFixed(5)}, ${gpsPosition.longitude.toFixed(5)} · ${formatTimestamp(gpsPosition.updatedAt)}`
-                : "Riwayat terakhir: Belum ada fix GPS"}
-            </span>
-          </div>
         </article>
       </div>
-
-      {/* ROW 3: Sistem Daya & Baterai 2S Li-Ion (GPIO 36) */}
-      <article className={`inst-module inst-module-battery ${!isOnline ? "is-offline" : ""}`}>
-        <div className="inst-module-head">
-          <div className="inst-module-id">
-            <span className="inst-badge-icon icon-bat">
-              <BatteryCharging size={15} />
-            </span>
-            <div>
-              <h3>Sistem Daya & Baterai · VBAT GPIO 36</h3>
-              <small>Monitor Tegangan 2S Li-Ion (6.0–8.4 V) & Suplai USB 5 V</small>
-            </div>
-          </div>
-          <span className={`m-bat-chip tone-${batteryDisplay.tone}`}>
-            {batteryDisplay.badgeText}
-          </span>
-        </div>
-
-        <div className="m-bat-deck-body">
-          <div className="m-bat-deck-readout">
-            <BatteryIconGraphic
-              tone={batteryDisplay.tone}
-              fillPct={batteryDisplay.fillPct}
-              size="lg"
-            />
-            <div>
-              <strong
-                className={
-                  batteryDisplay.tone === "offline" || batteryDisplay.tone === "empty"
-                    ? "m-na"
-                    : ""
-                }
-              >
-                {batteryDisplay.voltageText}
-              </strong>
-              <span>
-                {batteryDisplay.percentText} · {batteryDisplay.modeLabel}
-              </span>
-            </div>
-          </div>
-
-          <div className="m-bat-deck-scale">
-            <div className="m-bat-scale-track">
-              <span
-                className={`m-bat-bar-fill tone-${batteryDisplay.tone}`}
-                style={{ width: `${batteryDisplay.fillPct}%` }}
-              />
-              {batteryDisplay.tone !== "usb" && (
-                <i
-                  className="m-bat-threshold-pin"
-                  style={{ left: "25%" }}
-                  title="Ambang baterai lemah: 6.60 V (25%)"
-                />
-              )}
-              {batteryDisplay.fillPct > 0 && (
-                <i
-                  className="m-bat-live-pin"
-                  style={{ left: `${Math.max(2, Math.min(98, batteryDisplay.fillPct))}%` }}
-                  title={`Tegangan aktual: ${batteryDisplay.voltageText}`}
-                />
-              )}
-            </div>
-            {batteryDisplay.tone === "usb" ? (
-              <div className="m-bat-scale-ticks">
-                <span>0 V</span>
-                <span>2.5 V</span>
-                <span>3.3 V</span>
-                <span>5.0 V (USB)</span>
-              </div>
-            ) : (
-              <div className="m-bat-scale-ticks">
-                <span>6.0 V (0%)</span>
-                <span>6.6 V</span>
-                <span>7.2 V (50%)</span>
-                <span>7.8 V</span>
-                <span>8.4 V (100%)</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="m-last-history">
-          <Clock size={12} />
-          <span>{batteryDisplay.subText}</span>
-        </div>
-      </article>
     </section>
   );
 }

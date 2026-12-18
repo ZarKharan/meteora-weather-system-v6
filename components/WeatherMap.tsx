@@ -354,208 +354,151 @@ function ZoomEarthFieldCanvas({
       windDir: stationWindDir,
     };
 
+    // True geographic radius (2.5 km around station), strictly geo-locked on pan & zoom
+    const getGeoRadiusPx = () => {
+      const center = map.latLngToContainerPoint([stationLat, stationLng]);
+      // ~0.0225 deg latitude ≈ 2.5 km
+      const edge = map.latLngToContainerPoint([stationLat + 0.0225, stationLng]);
+      const geoR = Math.hypot(edge.x - center.x, edge.y - center.y);
+      return { cx: center.x, cy: center.y, r: Math.max(8, geoR) };
+    };
+
     const renderScalar = () => {
       ctx.clearRect(0, 0, w, h);
-      const cols = 64;
-      const rows = 40;
-      const off = document.createElement("canvas");
-      off.width = cols;
-      off.height = rows;
-      const octx = off.getContext("2d");
-      if (!octx) return;
-
-      const img = octx.createImageData(cols, rows);
-      const vals = new Float32Array(cols * rows);
-
-      for (let r = 0; r < rows; r++) {
-        const py = (r / (rows - 1)) * h;
-        for (let c = 0; c < cols; c++) {
-          const px = (c / (cols - 1)) * w;
-          const ll = map.containerPointToLatLng([px, py]);
-          const s = sampleGridAt(grid, ll.lat, ll.lng, station);
-          const v =
-            overlay === "temp"
-              ? s.temp
-              : overlay === "humidity"
-              ? s.hum
-              : s.pressure;
-          vals[r * cols + c] = v;
-
-          const rgb =
-            overlay === "temp"
-              ? lerpRgb(TEMP_STOPS, v)
-              : overlay === "humidity"
-              ? lerpRgb(HUM_STOPS, v)
-              : lerpRgb(PRESSURE_STOPS, v);
-          const idx = (r * cols + c) * 4;
-          img.data[idx] = rgb[0];
-          img.data[idx + 1] = rgb[1];
-          img.data[idx + 2] = rgb[2];
-          img.data[idx + 3] = overlay === "pressure" ? 132 : 128;
-        }
+      const { cx, cy, r } = getGeoRadiusPx();
+      // Skip if station circle is completely off-screen
+      if (cx + r < -20 || cx - r > w + 20 || cy + r < -20 || cy - r > h + 20) {
+        return;
       }
 
-      octx.putImageData(img, 0, 0);
+      const s = sampleGridAt(grid, stationLat, stationLng, station);
+      const v =
+        overlay === "temp"
+          ? s.temp
+          : overlay === "humidity"
+          ? s.hum
+          : s.pressure;
+      const rgb =
+        overlay === "temp"
+          ? lerpRgb(TEMP_STOPS, v)
+          : overlay === "humidity"
+          ? lerpRgb(HUM_STOPS, v)
+          : lerpRgb(PRESSURE_STOPS, v);
+
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.06, cx, cy, r);
+      grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.56)`);
+      grad.addColorStop(0.55, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.30)`);
+      grad.addColorStop(0.86, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.10)`);
+      grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+
       ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(off, 0, 0, w, h);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Smooth Marching-Squares contour lines for Pressure (isobars) & Temperature
-      if (overlay === "pressure" || overlay === "temp") {
-        const step = overlay === "pressure" ? 1.0 : 2.0;
-        let minV = Infinity;
-        let maxV = -Infinity;
-        for (let i = 0; i < vals.length; i++) {
-          if (vals[i] < minV) minV = vals[i];
-          if (vals[i] > maxV) maxV = vals[i];
-        }
-        const firstLevel = Math.ceil(minV / step) * step;
-        const cellW = w / (cols - 1);
-        const cellH = h / (rows - 1);
+      // Crisp geo-locked coverage boundary ring (2.5 km)
+      ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.72)`;
+      ctx.lineWidth = r > 24 ? 1.5 : 1;
+      ctx.setLineDash(r > 24 ? [6, 5] : []);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
 
-        ctx.strokeStyle =
-          overlay === "pressure"
-            ? "rgba(255, 255, 255, 0.52)"
-            : "rgba(255, 255, 255, 0.2)";
-        ctx.lineWidth = overlay === "pressure" ? 1.25 : 0.9;
-        ctx.lineCap = "round";
-
-        for (let lv = firstLevel; lv <= maxV; lv += step) {
-          ctx.beginPath();
-          let labelPlaced = false;
-          for (let r = 0; r < rows - 1; r++) {
-            for (let c = 0; c < cols - 1; c++) {
-              const a = vals[r * cols + c];
-              const b = vals[r * cols + (c + 1)];
-              const d = vals[(r + 1) * cols + c];
-              const e = vals[(r + 1) * cols + (c + 1)];
-              const pts: Array<[number, number]> = [];
-              const x0 = c * cellW;
-              const y0 = r * cellH;
-              if ((a < lv) !== (b < lv)) {
-                pts.push([x0 + ((lv - a) / (b - a)) * cellW, y0]);
-              }
-              if ((b < lv) !== (e < lv)) {
-                pts.push([x0 + cellW, y0 + ((lv - b) / (e - b)) * cellH]);
-              }
-              if ((d < lv) !== (e < lv)) {
-                pts.push([x0 + ((lv - d) / (e - d)) * cellW, y0 + cellH]);
-              }
-              if ((a < lv) !== (d < lv)) {
-                pts.push([x0, y0 + ((lv - a) / (d - a)) * cellH]);
-              }
-              if (pts.length >= 2) {
-                ctx.moveTo(pts[0][0], pts[0][1]);
-                ctx.lineTo(pts[1][0], pts[1][1]);
-                if (
-                  !labelPlaced &&
-                  overlay === "pressure" &&
-                  c > 12 &&
-                  c < cols - 12 &&
-                  r > 6 &&
-                  r < rows - 8
-                ) {
-                  labelPlaced = true;
-                  ctx.save();
-                  ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
-                  ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-                  ctx.shadowColor = "rgba(0,0,0,0.65)";
-                  ctx.shadowBlur = 4;
-                  ctx.fillText(String(Math.round(lv)), pts[0][0] + 4, pts[0][1] - 3);
-                  ctx.restore();
-                }
-              }
-            }
-          }
-          ctx.stroke();
-        }
+      // Subtle inner concentric ring when zoomed in
+      if (r > 60) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
     };
 
-    // Wind particle streamlines driven by real interpolated 2D wind field
-    const particles = Array.from({ length: 380 }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      age: Math.floor(Math.random() * 80),
-      maxAge: 65 + Math.floor(Math.random() * 65),
-    }));
-
-    // Precompute coarse screen-space (u, v) velocity lookup for 60fps zero-jank streamlines
-    const vCols = 28;
-    const vRows = 18;
-    let velU = new Float32Array(vCols * vRows);
-    let velV = new Float32Array(vCols * vRows);
-    let velSpd = new Float32Array(vCols * vRows);
-
-    const rebuildWindLookup = () => {
-      velU = new Float32Array(vCols * vRows);
-      velV = new Float32Array(vCols * vRows);
-      velSpd = new Float32Array(vCols * vRows);
-      for (let r = 0; r < vRows; r++) {
-        const py = (r / (vRows - 1)) * h;
-        for (let c = 0; c < vCols; c++) {
-          const px = (c / (vCols - 1)) * w;
-          const ll = map.containerPointToLatLng([px, py]);
-          const s = sampleGridAt(grid, ll.lat, ll.lng, station);
-          const idx = r * vCols + c;
-          velU[idx] = s.u;
-          velV[idx] = -s.v; // screen Y increases downward
-          velSpd[idx] = s.windKmh;
-        }
-      }
+    // Wind particle streamlines stored in geographic offset relative to station so they stay glued on pan/zoom
+    const spawnLocalWindParticle = () => {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * 0.96; // normalized 0..1 of radius
+      return {
+        nx: Math.cos(ang) * dist,
+        ny: Math.sin(ang) * dist,
+        age: Math.floor(Math.random() * 55),
+        maxAge: 45 + Math.floor(Math.random() * 45),
+      };
     };
+
+    const particles = Array.from({ length: 110 }, spawnLocalWindParticle);
 
     let raf = 0;
     if (isScalar) {
       renderScalar();
     } else if (isWind) {
-      rebuildWindLookup();
       const stepWind = () => {
+        const { cx, cy, r } = getGeoRadiusPx();
         if (playing) {
           ctx.globalCompositeOperation = "destination-in";
-          ctx.fillStyle = "rgba(0, 0, 0, 0.92)";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
           ctx.fillRect(0, 0, w, h);
           ctx.globalCompositeOperation = "source-over";
 
-          ctx.lineCap = "round";
-          for (const p of particles) {
-            const gx = Math.max(0, Math.min(vCols - 1.001, (p.x / w) * (vCols - 1)));
-            const gy = Math.max(0, Math.min(vRows - 1.001, (p.y / h) * (vRows - 1)));
-            const r0 = Math.floor(gy);
-            const c0 = Math.floor(gx);
-            const idx = r0 * vCols + c0;
-            const u = velU[idx];
-            const v = velV[idx];
-            const spd = velSpd[idx];
+          if (cx + r >= -20 && cx - r <= w + 20 && cy + r >= -20 && cy - r <= h + 20) {
+            const s = sampleGridAt(grid, stationLat, stationLng, station);
+            const spd = s.windKmh;
+            const mag = Math.hypot(s.u, s.v) || 1;
+            const dirX = s.u / mag;
+            const dirY = -s.v / mag;
+            // Normalized step inside radius
+            const normStep = Math.max(0.014, Math.min(0.045, 0.014 + (spd / 40) * 0.03));
 
-            const scale = 0.14;
-            const mag = Math.hypot(u, v) || 1;
-            const stepMag = Math.max(0.95, Math.min(3.6, mag * scale));
-            const nx = p.x + (u / mag) * stepMag;
-            const ny = p.y + (v / mag) * stepMag;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.clip();
 
             const [rr, gg, bb] = lerpRgb(WIND_STOPS, spd);
             ctx.strokeStyle =
               spd < 18
-                ? "rgba(241, 245, 249, 0.84)"
+                ? "rgba(241, 245, 249, 0.9)"
                 : `rgba(${rr}, ${gg}, ${bb}, 0.92)`;
-            ctx.lineWidth = spd >= 25 ? 1.8 : 1.25;
+            ctx.lineWidth = r > 32 ? 1.6 : 1.1;
+            ctx.lineCap = "round";
 
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(nx, ny);
-            ctx.stroke();
+            for (const p of particles) {
+              const x1 = cx + p.nx * r;
+              const y1 = cy + p.ny * r;
+              const nextNx = p.nx + dirX * normStep;
+              const nextNy = p.ny + dirY * normStep;
+              const x2 = cx + nextNx * r;
+              const y2 = cy + nextNy * r;
 
-            p.x = nx;
-            p.y = ny;
-            p.age += 1;
-            if (p.age > p.maxAge || p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) {
-              p.x = Math.random() * w;
-              p.y = Math.random() * h;
-              p.age = 0;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.stroke();
+
+              p.nx = nextNx;
+              p.ny = nextNy;
+              p.age += 1;
+              if (p.age > p.maxAge || Math.hypot(p.nx, p.ny) > 0.98) {
+                const sp = spawnLocalWindParticle();
+                p.nx = sp.nx;
+                p.ny = sp.ny;
+                p.age = 0;
+              }
             }
+            ctx.restore();
+
+            // Geo-locked 2.5 km boundary ring
+            ctx.save();
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+            ctx.lineWidth = r > 24 ? 1.4 : 1;
+            ctx.setLineDash(r > 24 ? [6, 5] : []);
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
           }
         }
         raf = window.requestAnimationFrame(stepWind);
@@ -563,28 +506,19 @@ function ZoomEarthFieldCanvas({
       raf = window.requestAnimationFrame(stepWind);
     }
 
-    const onMoveEnd = () => {
+    const onMapTransform = () => {
       if (isScalar) {
         renderScalar();
       } else if (isWind) {
         ctx.clearRect(0, 0, w, h);
-        rebuildWindLookup();
       }
     };
 
-    const onMoveStart = () => {
-      if (isWind) ctx.clearRect(0, 0, w, h);
-    };
-
-    map.on("resize", resize);
-    map.on("movestart zoomstart", onMoveStart);
-    map.on("moveend zoomend resize", onMoveEnd);
+    map.on("resize move zoom moveend zoomend", onMapTransform);
 
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
-      map.off("resize", resize);
-      map.off("movestart zoomstart", onMoveStart);
-      map.off("moveend zoomend resize", onMoveEnd);
+      map.off("resize move zoom moveend zoomend", onMapTransform);
       canvas.remove();
     };
   }, [
@@ -1072,7 +1006,7 @@ export default function WeatherMap({
 
         <MapContainer
           center={[gpsPosition.latitude, gpsPosition.longitude]}
-          zoom={7}
+          zoom={12}
           scrollWheelZoom={true}
           zoomControl={false}
           className="leaflet-map ze-leaflet-map"
@@ -1137,32 +1071,6 @@ export default function WeatherMap({
             recenterNonce={recenterNonce}
             zoomActionRef={zoomActionRef}
           />
-
-          {/* Regional City Weather Pills (Zoom Earth style) */}
-          {overlay !== "none" &&
-            cityBadges.map((city) => (
-              <CircleMarker
-                key={city.name}
-                center={[city.lat, city.lng]}
-                radius={2.5}
-                pathOptions={{
-                  color: "#ffffff",
-                  weight: 1,
-                  fillColor: "#ffffff",
-                  fillOpacity: 0.7,
-                }}
-              >
-                <LeafletTooltip
-                  permanent
-                  direction="top"
-                  offset={[0, -4]}
-                  className="ze-city-pill"
-                >
-                  <span>{city.name}</span>
-                  <b>{city.valText}</b>
-                </LeafletTooltip>
-              </CircleMarker>
-            ))}
 
           {/* Live ESP32 METEORA Station Marker */}
           <CircleMarker
