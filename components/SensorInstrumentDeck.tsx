@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import {
   ArrowDownRight,
   BatteryCharging,
@@ -220,50 +220,66 @@ function HumidityDropletGauge({
   );
 }
 
-function SmoothWindArcGauge({
-  ratio,
+function WindStreamLines({
+  speedMs,
   disabled,
 }: {
-  ratio: number;
+  speedMs: number | null;
   disabled: boolean;
 }) {
-  const r = 46;
-  const cx = 60;
-  const cy = 54;
-  const circumference = Math.PI * r;
-  const pct = disabled ? 0 : clamp(ratio, 0, 1);
-  const dashOffset = circumference * (1 - pct);
+  const spd = disabled || speedMs === null ? 0 : Math.max(0, speedMs);
+  const active = !disabled && spd >= 0.15;
+  // Faster animation duration as wind speed increases (3.2s gentle -> 0.65s strong)
+  const durationSec = active
+    ? Math.max(0.65, Math.min(3.2, 3.0 - spd * 0.28))
+    : 0;
+  const color = disabled
+    ? "var(--m-border-strong)"
+    : spd < 0.3
+    ? "#38bdf8"
+    : spd < 3.4
+    ? "#10b981"
+    : spd < 8.0
+    ? "#f59e0b"
+    : "#ef4444";
+
+  const animStyle = (mult: number): CSSProperties =>
+    active
+      ? {
+          animation: `proWindFlow ${(durationSec * mult).toFixed(2)}s linear infinite`,
+        }
+      : {};
 
   return (
-    <svg viewBox="0 0 120 66" className="inst-arc-svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="mWindArcGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="45%" stopColor="#10b981" />
-          <stop offset="80%" stopColor="#f59e0b" />
-          <stop offset="100%" stopColor="#ef4444" />
-        </linearGradient>
-      </defs>
-      <path
-        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-        fill="none"
-        stroke="var(--m-border-strong)"
-        strokeWidth="8"
-        strokeLinecap="round"
-        opacity="0.55"
-      />
-      <path
-        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-        fill="none"
-        stroke={disabled ? "var(--m-border-strong)" : "url(#mWindArcGrad)"}
-        strokeWidth="8"
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={dashOffset}
-        style={{
-          transition: "stroke-dashoffset 0.72s cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
-      />
+    <svg viewBox="0 0 76 64" className="pro-wind-svg" aria-hidden="true">
+      {/* Subtle static guide tracks */}
+      <g fill="none" stroke="var(--m-border-strong)" strokeWidth="3" strokeLinecap="round" opacity="0.35">
+        <path d="M6 20 Q22 14 38 20 T58 14 C64 11 66 19 60 22" />
+        <path d="M4 34 Q24 27 44 34 T68 32" />
+        <path d="M10 48 Q26 42 42 48 T56 54 C61 56 64 49 58 46" />
+      </g>
+
+      {/* Active flowing 3 wavy wind streams */}
+      <g fill="none" stroke={color} strokeWidth="3.2" strokeLinecap="round" className="pro-svg-smooth">
+        <path
+          d="M6 20 Q22 14 38 20 T58 14 C64 11 66 19 60 22"
+          strokeDasharray={active ? "48 26" : "none"}
+          opacity={disabled ? 0.35 : spd < 0.3 ? 0.55 : 0.95}
+          style={animStyle(1.0)}
+        />
+        <path
+          d="M4 34 Q24 27 44 34 T68 32"
+          strokeDasharray={active ? "54 24" : "none"}
+          opacity={disabled ? 0.35 : spd < 0.3 ? 0.7 : 1}
+          style={animStyle(0.84)}
+        />
+        <path
+          d="M10 48 Q26 42 42 48 T56 54 C61 56 64 49 58 46"
+          strokeDasharray={active ? "44 28" : "none"}
+          opacity={disabled ? 0.35 : spd < 1.2 ? 0.45 : 0.92}
+          style={animStyle(1.15)}
+        />
+      </g>
     </svg>
   );
 }
@@ -665,24 +681,26 @@ export default function SensorInstrumentDeck({
               </div>
 
               {viewMode === "instrument" ? (
-                <div className="inst-arc-wrap">
-                  <SmoothWindArcGauge
-                    ratio={windDisplayVal.ratio}
+                <div className="pro-visual-row">
+                  <WindStreamLines
+                    speedMs={liveWindCalibrated}
                     disabled={!isOnline || windDisplayVal.text === "—"}
                   />
-                  <div className="inst-arc-readout">
-                    <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
-                      {windDisplayVal.text}
-                    </strong>
-                    <span>{windDisplayVal.unit}</span>
+                  <div className="pro-visual-copy">
+                    <div className="pro-metric-num">
+                      <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
+                        {windDisplayVal.text}
+                      </strong>
+                      <span>{windDisplayVal.unit}</span>
+                    </div>
+                    <span className="pro-metric-pill">
+                      {!isOnline
+                        ? "Offline"
+                        : liveWindCalibrated !== null
+                        ? getBeaufortLabel(liveWindCalibrated)
+                        : "Pulse"}
+                    </span>
                   </div>
-                  <span className="pro-metric-pill" style={{ marginTop: 4 }}>
-                    {!isOnline
-                      ? "Offline"
-                      : liveWindCalibrated !== null
-                      ? getBeaufortLabel(liveWindCalibrated)
-                      : "Pulse"}
-                  </span>
                 </div>
               ) : (
                 <div className="inst-stats-mini">
