@@ -3373,3 +3373,90 @@ html[data-theme="dark"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Bespoke Pro Weather Instruments (Thermometer, Liquid Droplet, Anemometer Dial, Compass) */
+.pro-visual-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 2px 4px;
+}
+
+.pro-visual-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pro-thermo-svg {
+  width: 36px;
+  height: 74px;
+  flex-shrink: 0;
+}
+
+.pro-drop-svg {
+  width: 58px;
+  height: 72px;
+  flex-shrink: 0;
+}
+
+.pro-anem-svg {
+  width: 96px;
+  height: 68px;
+  flex-shrink: 0;
+}
+
+.pro-svg-smooth,
+.pro-water-level,
+.pro-anem-needle,
+.pro-compass-needle {
+  transition: all 0.65s var(--m-ease-out);
+}
+
+@keyframes proWaveSlide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-30px); }
+}
+
+.pro-water-wave {
+  animation: proWaveSlide 3.2s linear infinite;
+}
+
+.pro-water-wave-back {
+  animation: proWaveSlide 4.8s linear infinite reverse;
+}
+
+.pro-metric-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.pro-metric-num strong {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 27px;
+  line-height: 1.05;
+  font-weight: 700;
+  color: var(--m-text);
+  letter-spacing: -0.03em;
+}
+
+.pro-metric-num span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+}
+
+.pro-metric-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--m-text-muted);
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}

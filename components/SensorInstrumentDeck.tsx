@@ -111,81 +111,222 @@ function MiniSparkline({
   );
 }
 
-function SemiArcGauge({
-  ratio,
-  color,
+function getTempComfort(temp: number): string {
+  if (temp < 20) return "Sejuk";
+  if (temp < 27) return "Nyaman";
+  if (temp < 32) return "Hangat";
+  if (temp < 36) return "Panas";
+  return "Sangat Panas";
+}
+
+function getHumidityComfort(rh: number): string {
+  if (rh < 40) return "Kering";
+  if (rh < 65) return "Ideal";
+  if (rh < 80) return "Lembap";
+  return "Sangat Lembap";
+}
+
+function calcDewPointC(tempC: number | null, rh: number | null): number | null {
+  if (tempC === null || rh === null || rh <= 0) return null;
+  const gamma = Math.log(rh / 100) + (17.625 * tempC) / (243.04 + tempC);
+  return (243.04 * gamma) / (17.625 - gamma);
+}
+
+function getBeaufortLabel(ms: number): string {
+  if (ms < 0.3) return "Tenang";
+  if (ms < 1.6) return "Sepoi Lemah";
+  if (ms < 3.4) return "Sepoi Ringan";
+  if (ms < 5.5) return "Sepoi Sedang";
+  if (ms < 8.0) return "Angin Sedang";
+  return "Angin Kencang";
+}
+
+function ThermometerColumn({
+  temp,
   disabled,
 }: {
-  ratio: number;
-  color: string;
+  temp: number | null;
   disabled: boolean;
 }) {
-  const r = 46;
-  const cx = 60;
-  const cy = 54;
-  const circumference = Math.PI * r; // semicircle length
-  const pct = disabled ? 0 : clamp(ratio, 0, 1);
-  const dashOffset = circumference * (1 - pct);
+  const ratio = disabled || temp === null ? 0 : clamp((temp - 10) / 35, 0.05, 1);
+  const tubeTop = 10;
+  const tubeH = 44;
+  const fillH = tubeH * ratio;
+  const fillY = tubeTop + (tubeH - fillH);
+  const color =
+    disabled || temp === null
+      ? "var(--m-border-strong)"
+      : temp < 22
+      ? "#06b6d4"
+      : temp < 28
+      ? "#10b981"
+      : temp < 33
+      ? "#f59e0b"
+      : "#ef4444";
 
   return (
-    <svg viewBox="0 0 120 64" className="inst-arc-svg" aria-hidden="true">
-      <path
-        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
-        fill="none"
-        stroke="var(--m-border)"
-        strokeWidth="8"
-        strokeLinecap="round"
+    <svg viewBox="0 0 36 74" className="pro-thermo-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="mThermoGrad" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#06b6d4" />
+          <stop offset="45%" stopColor="#10b981" />
+          <stop offset="75%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#ef4444" />
+        </linearGradient>
+      </defs>
+      {/* Glass outer stem */}
+      <rect x="13" y="8" width="10" height="48" rx="5" fill="var(--m-surface)" stroke="var(--m-border-strong)" strokeWidth="1.4" />
+      {/* Scale ticks */}
+      <line x1="25" y1="14" x2="29" y2="14" stroke="var(--m-text-muted)" strokeWidth="1.2" opacity="0.6" />
+      <line x1="25" y1="26" x2="28" y2="26" stroke="var(--m-text-muted)" strokeWidth="1.1" opacity="0.45" />
+      <line x1="25" y1="38" x2="29" y2="38" stroke="var(--m-text-muted)" strokeWidth="1.2" opacity="0.6" />
+      <line x1="25" y1="50" x2="28" y2="50" stroke="var(--m-text-muted)" strokeWidth="1.1" opacity="0.45" />
+      {/* Liquid column */}
+      <rect
+        x="15.5"
+        y={fillY}
+        width="5"
+        height={fillH + 6}
+        rx="2.5"
+        fill={disabled ? "var(--m-border-strong)" : "url(#mThermoGrad)"}
+        className="pro-svg-smooth"
       />
+      {/* Bulb */}
+      <circle cx="18" cy="60" r="9.5" fill="var(--m-surface)" stroke="var(--m-border-strong)" strokeWidth="1.4" />
+      <circle cx="18" cy="60" r="6.8" fill={color} className="pro-svg-smooth" />
+      <circle cx="15.8" cy="57.8" r="1.8" fill="rgba(255,255,255,0.45)" />
+    </svg>
+  );
+}
+
+function HumidityDropletGauge({
+  humidity,
+  disabled,
+}: {
+  humidity: number | null;
+  disabled: boolean;
+}) {
+  const pct = disabled || humidity === null ? 0 : clamp(humidity, 0, 100);
+  // Droplet path spans y=6..68 (height 62)
+  const fillTop = 68 - (pct / 100) * 58;
+
+  return (
+    <svg viewBox="0 0 60 74" className="pro-drop-svg" aria-hidden="true">
+      <defs>
+        <clipPath id="mDropClip">
+          <path d="M30 6 C30 6 10 31 10 47 C10 58.6 19 68 30 68 C41 68 50 58.6 50 47 C50 31 30 6 30 6 Z" />
+        </clipPath>
+        <linearGradient id="mWaterGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#1d4ed8" />
+        </linearGradient>
+      </defs>
       <path
-        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+        d="M30 6 C30 6 10 31 10 47 C10 58.6 19 68 30 68 C41 68 50 58.6 50 47 C50 31 30 6 30 6 Z"
+        fill="var(--m-surface)"
+        stroke="var(--m-border-strong)"
+        strokeWidth="1.6"
+      />
+      <g clipPath="url(#mDropClip)">
+        <g
+          className="pro-water-level"
+          style={{ transform: `translateY(${fillTop}px)` }}
+        >
+          <path
+            className="pro-water-wave"
+            d="M-30 2 Q-15 -3 0 2 T30 2 T60 2 T90 2 L90 74 L-30 74 Z"
+            fill={disabled ? "var(--m-border-strong)" : "url(#mWaterGrad)"}
+            opacity="0.88"
+          />
+          <path
+            className="pro-water-wave-back"
+            d="M-30 4 Q-15 8 0 4 T30 4 T60 4 T90 4 L90 74 L-30 74 Z"
+            fill={disabled ? "var(--m-border)" : "#0ea5e9"}
+            opacity="0.4"
+          />
+        </g>
+      </g>
+      {/* Subtle glass highlight */}
+      <path
+        d="M20 42 C18.5 48 20 55 24 59"
         fill="none"
-        stroke={disabled ? "var(--m-border-strong)" : color}
-        strokeWidth="8"
+        stroke="rgba(255,255,255,0.45)"
+        strokeWidth="2"
         strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={dashOffset}
-        style={{ transition: "stroke-dashoffset 0.45s ease" }}
       />
     </svg>
   );
 }
 
-function RingGauge({
+function AnemometerDial({
   ratio,
-  color,
   disabled,
 }: {
   ratio: number;
-  color: string;
   disabled: boolean;
 }) {
-  const r = 36;
-  const c = 2 * Math.PI * r;
   const pct = disabled ? 0 : clamp(ratio, 0, 1);
-  const offset = c * (1 - pct);
+  // Sweep from -120deg to +120deg (240deg total)
+  const angle = -120 + pct * 240;
+  const ticks = Array.from({ length: 13 }, (_, i) => -120 + i * 20);
 
   return (
-    <svg viewBox="0 0 92 92" className="inst-ring-svg" aria-hidden="true">
+    <svg viewBox="0 0 110 78" className="pro-anem-svg" aria-hidden="true">
+      {ticks.map((deg, idx) => {
+        const rad = ((deg - 90) * Math.PI) / 180;
+        const isMajor = idx % 3 === 0;
+        const active = !disabled && deg <= angle + 1;
+        const r1 = isMajor ? 33 : 36;
+        const r2 = 42;
+        const x1 = 55 + r1 * Math.cos(rad);
+        const y1 = 52 + r1 * Math.sin(rad);
+        const x2 = 55 + r2 * Math.cos(rad);
+        const y2 = 52 + r2 * Math.sin(rad);
+        const tickColor = !active
+          ? "var(--m-border-strong)"
+          : idx < 5
+          ? "#10b981"
+          : idx < 9
+          ? "#f59e0b"
+          : "#ef4444";
+        return (
+          <line
+            key={deg}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={tickColor}
+            strokeWidth={isMajor ? 2.4 : 1.5}
+            strokeLinecap="round"
+          />
+        );
+      })}
+      {/* Rotating precision needle */}
+      <g
+        className="pro-anem-needle"
+        style={{
+          transform: `rotate(${angle}deg)`,
+          transformOrigin: "55px 52px",
+        }}
+      >
+        <line
+          x1="55"
+          y1="52"
+          x2="55"
+          y2="20"
+          stroke={disabled ? "var(--m-border-strong)" : "var(--m-primary)"}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+      </g>
       <circle
-        cx="46"
-        cy="46"
-        r={r}
-        fill="none"
-        stroke="var(--m-border)"
-        strokeWidth="7"
-      />
-      <circle
-        cx="46"
-        cy="46"
-        r={r}
-        fill="none"
-        stroke={disabled ? "var(--m-border-strong)" : color}
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={offset}
-        transform="rotate(-90 46 46)"
-        style={{ transition: "stroke-dashoffset 0.45s ease" }}
+        cx="55"
+        cy="52"
+        r="4.5"
+        fill="var(--m-surface)"
+        stroke={disabled ? "var(--m-border-strong)" : "var(--m-primary)"}
+        strokeWidth="2.2"
       />
     </svg>
   );
@@ -416,21 +557,29 @@ export default function SensorInstrumentDeck({
               </div>
 
               {viewMode === "instrument" ? (
-                <div className="inst-arc-wrap">
-                  <SemiArcGauge
-                    ratio={liveTemp !== null ? (liveTemp - 0) / 50 : 0}
-                    color="#c2410c"
+                <div className="pro-visual-row">
+                  <ThermometerColumn
+                    temp={liveTemp}
                     disabled={!isOnline || liveTemp === null}
                   />
-                  <div className="inst-arc-readout">
-                    <strong className={!isOnline || liveTemp === null ? "m-na" : ""}>
+                  <div className="pro-visual-copy">
+                    <div className="pro-metric-num">
+                      <strong className={!isOnline || liveTemp === null ? "m-na" : ""}>
+                        {!isOnline
+                          ? "0.0"
+                          : liveTemp !== null
+                          ? liveTemp.toFixed(1)
+                          : "—"}
+                      </strong>
+                      <span>°C</span>
+                    </div>
+                    <span className="pro-metric-pill">
                       {!isOnline
-                        ? "0.0"
+                        ? "Offline"
                         : liveTemp !== null
-                        ? liveTemp.toFixed(1)
+                        ? getTempComfort(liveTemp)
                         : "—"}
-                    </strong>
-                    <span>°C</span>
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -481,21 +630,34 @@ export default function SensorInstrumentDeck({
               </div>
 
               {viewMode === "instrument" ? (
-                <div className="inst-ring-wrap">
-                  <RingGauge
-                    ratio={liveHum !== null ? liveHum / 100 : 0}
-                    color="#1d4ed8"
+                <div className="pro-visual-row">
+                  <HumidityDropletGauge
+                    humidity={liveHum}
                     disabled={!isOnline || liveHum === null}
                   />
-                  <div className="inst-ring-center">
-                    <strong className={!isOnline || liveHum === null ? "m-na" : ""}>
+                  <div className="pro-visual-copy">
+                    <div className="pro-metric-num">
+                      <strong className={!isOnline || liveHum === null ? "m-na" : ""}>
+                        {!isOnline
+                          ? "0"
+                          : liveHum !== null
+                          ? liveHum.toFixed(0)
+                          : "—"}
+                      </strong>
+                      <span>%RH</span>
+                    </div>
+                    <span className="pro-metric-pill">
                       {!isOnline
-                        ? "0.0"
+                        ? "Offline"
                         : liveHum !== null
-                        ? liveHum.toFixed(0)
+                        ? (() => {
+                            const dp = calcDewPointC(liveTemp, liveHum);
+                            return dp !== null
+                              ? `${getHumidityComfort(liveHum)} · Embun ${dp.toFixed(1)}°`
+                              : getHumidityComfort(liveHum);
+                          })()
                         : "—"}
-                    </strong>
-                    <span>%RH</span>
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -586,17 +748,25 @@ export default function SensorInstrumentDeck({
               </div>
 
               {viewMode === "instrument" ? (
-                <div className="inst-arc-wrap">
-                  <SemiArcGauge
+                <div className="pro-visual-row">
+                  <AnemometerDial
                     ratio={windDisplayVal.ratio}
-                    color="#146c43"
                     disabled={!isOnline || windDisplayVal.text === "—"}
                   />
-                  <div className="inst-arc-readout">
-                    <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
-                      {windDisplayVal.text}
-                    </strong>
-                    <span>{windDisplayVal.unit}</span>
+                  <div className="pro-visual-copy">
+                    <div className="pro-metric-num">
+                      <strong className={!isOnline || windDisplayVal.text === "—" ? "m-na" : ""}>
+                        {windDisplayVal.text}
+                      </strong>
+                      <span>{windDisplayVal.unit}</span>
+                    </div>
+                    <span className="pro-metric-pill">
+                      {!isOnline
+                        ? "Offline"
+                        : liveWindCalibrated !== null
+                        ? getBeaufortLabel(liveWindCalibrated)
+                        : "Pulse"}
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -667,10 +837,16 @@ export default function SensorInstrumentDeck({
                   <text x="46" y="81" textAnchor="middle" fontSize="7.5" fill="var(--m-text-muted)">S</text>
                   <text x="16" y="49" textAnchor="middle" fontSize="7.5" fill="var(--m-text-muted)">W</text>
                   {isOnline && windInfo ? (
-                    <g transform={`rotate(${windInfo.normalizedDegrees} 46 46)`}>
-                      <polygon points="46,21 41,46 51,46" fill="#146c43" />
-                      <polygon points="46,66 43,46 49,46" fill="var(--m-border-strong)" />
-                      <circle cx="46" cy="46" r="3.5" fill="var(--m-surface)" stroke="#146c43" strokeWidth="1.5" />
+                    <g
+                      className="pro-compass-needle"
+                      style={{
+                        transform: `rotate(${windInfo.normalizedDegrees}deg)`,
+                        transformOrigin: "46px 46px",
+                      }}
+                    >
+                      <polygon points="46,19 40.5,46 51.5,46" fill="var(--m-primary)" />
+                      <polygon points="46,68 43,46 49,46" fill="var(--m-border-strong)" />
+                      <circle cx="46" cy="46" r="3.5" fill="var(--m-surface)" stroke="var(--m-primary)" strokeWidth="1.8" />
                     </g>
                   ) : (
                     <circle cx="46" cy="46" r="3.5" fill="var(--m-surface)" stroke="var(--m-border-strong)" strokeWidth="1.5" />
