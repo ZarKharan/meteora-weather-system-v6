@@ -248,10 +248,15 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
       };
     }
 
-    const intervalMs = Math.max(
-      3000,
-      settings.refreshIntervalMs || DEFAULT_REFRESH_INTERVAL_MS
-    );
+    const intervalMs = realtimeConnected
+      ? Math.max(5000, settings.refreshIntervalMs || DEFAULT_REFRESH_INTERVAL_MS)
+      : Math.max(
+          1500,
+          Math.min(
+            2000,
+            settings.refreshIntervalMs || DEFAULT_REFRESH_INTERVAL_MS
+          )
+        );
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -271,7 +276,7 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [fetchTelemetry, autoRefresh, settings.refreshIntervalMs]);
+  }, [fetchTelemetry, autoRefresh, settings.refreshIntervalMs, realtimeConnected]);
 
   // Re-evaluate device status every second against server-synced live clock
   const effectiveNowIso = useMemo(
