@@ -1,6 +1,6 @@
 import type { DashboardSettings } from "./types";
 
-export const DEFAULT_DEVICE_ID = "meteora-esp32-01";
+export const DEFAULT_DEVICE_ID = "Meteora_1";
 
 /**
  * Centralized device connectivity thresholds (seconds).

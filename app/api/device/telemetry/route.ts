@@ -4,7 +4,7 @@ import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_DEVICE_ID = "meteora-esp32-01";
+const DEFAULT_DEVICE_ID = "Meteora_1";
 const DEVICE_ID_REGEX = /^[A-Za-z0-9_-]{2,48}$/;
 
 function getSupabaseConfig() {
