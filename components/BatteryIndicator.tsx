@@ -62,10 +62,32 @@ export function computeBatteryDisplayState(options: {
     };
   }
 
-  const pct = Math.max(
-    0,
-    Math.min(100, Math.round(((voltage - 6.0) / 2.4) * 100))
-  );
+  // Non-linear 2S Li-Ion 18650 discharge lookup curve (6.20V cutoff = 0%, 8.40V full = 100%)
+  const curve2s: Array<[number, number]> = [
+    [6.2, 0],
+    [6.6, 5],
+    [7.0, 15],
+    [7.3, 30],
+    [7.48, 50],
+    [7.74, 70],
+    [8.04, 85],
+    [8.4, 100],
+  ];
+  let pct = 0;
+  if (voltage <= curve2s[0][0]) {
+    pct = 0;
+  } else if (voltage >= curve2s[curve2s.length - 1][0]) {
+    pct = 100;
+  } else {
+    for (let i = 0; i < curve2s.length - 1; i++) {
+      const [v0, p0] = curve2s[i];
+      const [v1, p1] = curve2s[i + 1];
+      if (voltage >= v0 && voltage <= v1) {
+        pct = Math.round(p0 + ((voltage - v0) / (v1 - v0)) * (p1 - p0));
+        break;
+      }
+    }
+  }
 
   if (voltage < 6.6 || pct <= 20) {
     return {
