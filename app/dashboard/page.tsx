@@ -748,7 +748,7 @@ export default function DashboardPage() {
                 </article>
               );
             }
-            return picked.map((r, i) => {
+            return [...picked].reverse().map((r, i) => {
               const u =
                 isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
                   ? r.uv_index
@@ -784,7 +784,7 @@ export default function DashboardPage() {
                   hour12: false,
                 })
                 .replace(/\./g, ":");
-              const isLatest = i === picked.length - 1;
+              const isLatest = i === 0;
               return (
                 <article
                   key={`dash-uv-${r.id}-${i}`}

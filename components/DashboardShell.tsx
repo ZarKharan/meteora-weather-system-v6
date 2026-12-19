@@ -53,8 +53,27 @@ export default function DashboardShell({
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [hoveredTip, setHoveredTip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  function showTip(label: string, el: HTMLElement) {
+    if (!collapsed) return;
+    const rect = el.getBoundingClientRect();
+    setHoveredTip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 12,
+    });
+  }
+
+  function hideTip() {
+    setHoveredTip(null);
+  }
 
   async function handleLogout() {
     try {
@@ -127,11 +146,18 @@ export default function DashboardShell({
           </button>
         </div>
 
-        <nav className="m-nav" aria-label="Navigasi Dashboard">
+        <nav
+          className="m-nav"
+          aria-label="Navigasi Dashboard"
+          onMouseLeave={hideTip}
+          onScroll={hideTip}
+        >
           <span className="m-nav-group">WEATHER INTELLIGENCE</span>
           <Link
             href="/dashboard"
-            className={`m-nav-link ${isDashboardRoot ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${isDashboardRoot ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Overview", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <Activity size={17} />
@@ -139,7 +165,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/charts"
-            className={`m-nav-link ${pathname === "/dashboard/charts" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/charts" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Grafik & Tren", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <ChartNoAxesCombined size={17} />
@@ -147,7 +175,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard#forecast"
-            className="m-nav-link"
+            className="m-nav-link m-ripple-nav"
+            onMouseEnter={(e) => showTip("Weather Forecast", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <CloudSunRain size={17} />
@@ -155,7 +185,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/maps"
-            className={`m-nav-link ${pathname === "/dashboard/maps" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/maps" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Geospatial GPS", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <MapPin size={17} />
@@ -165,7 +197,9 @@ export default function DashboardShell({
           <span className="m-nav-group">AI & ANALITIK</span>
           <button
             type="button"
-            className="m-nav-link m-nav-action-btn"
+            className="m-nav-link m-ripple-nav m-nav-action-btn"
+            onMouseEnter={(e) => showTip("AI Data Assistant", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => {
               setMobileOpen(false);
               dispatchOpenFloatingAi("data");
@@ -176,7 +210,9 @@ export default function DashboardShell({
           </button>
           <button
             type="button"
-            className="m-nav-link m-nav-action-btn"
+            className="m-nav-link m-ripple-nav m-nav-action-btn"
+            onMouseEnter={(e) => showTip("Gemini Live Chat", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => {
               setMobileOpen(false);
               dispatchOpenFloatingAi("gemini");
@@ -187,7 +223,9 @@ export default function DashboardShell({
           </button>
           <Link
             href="/dashboard/reports"
-            className={`m-nav-link ${pathname === "/dashboard/reports" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/reports" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Reports", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <FileText size={17} />
@@ -197,7 +235,9 @@ export default function DashboardShell({
           <span className="m-nav-group">PERANGKAT & TIM</span>
           <Link
             href="/dashboard/equipment"
-            className={`m-nav-link ${pathname === "/dashboard/equipment" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/equipment" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Perangkat & Sensor", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <Cpu size={17} />
@@ -205,7 +245,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/integration"
-            className={`m-nav-link ${pathname === "/dashboard/integration" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/integration" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Integrasi ESP32", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <Cable size={17} />
@@ -213,7 +255,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/team"
-            className={`m-nav-link ${pathname === "/dashboard/team" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/team" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Our Team (Group 5)", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <GraduationCap size={17} />
@@ -221,7 +265,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/users"
-            className={`m-nav-link ${pathname === "/dashboard/users" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/users" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Pengguna", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <Users size={17} />
@@ -229,7 +275,9 @@ export default function DashboardShell({
           </Link>
           <Link
             href="/dashboard/settings"
-            className={`m-nav-link ${pathname === "/dashboard/settings" ? "active" : ""}`}
+            className={`m-nav-link m-ripple-nav ${pathname === "/dashboard/settings" ? "active" : ""}`}
+            onMouseEnter={(e) => showTip("Pengaturan", e.currentTarget)}
+            onMouseLeave={hideTip}
             onClick={() => setMobileOpen(false)}
           >
             <Settings size={17} />
@@ -239,7 +287,9 @@ export default function DashboardShell({
             href="/manual-penggunaan.pdf"
             target="_blank"
             rel="noreferrer"
-            className="m-nav-link"
+            className="m-nav-link m-ripple-nav"
+            onMouseEnter={(e) => showTip("Buku Panduan", e.currentTarget)}
+            onMouseLeave={hideTip}
           >
             <BookOpen size={17} />
             <span>Buku Panduan</span>
@@ -262,13 +312,26 @@ export default function DashboardShell({
           <button
             type="button"
             onClick={handleLogout}
-            className="m-nav-link m-logout-btn"
+            onMouseEnter={(e) => showTip("Keluar", e.currentTarget)}
+            onMouseLeave={hideTip}
+            className="m-nav-link m-ripple-nav m-logout-btn"
           >
             <LogOut size={17} />
             <span>Keluar</span>
           </button>
         </div>
       </aside>
+
+      {/* Lightweight Fixed Floating Name Popup when hovering Collapsed Icon Rail */}
+      {collapsed && hoveredTip && (
+        <div
+          className="m-rail-tooltip"
+          style={{ top: hoveredTip.top, left: hoveredTip.left }}
+          role="tooltip"
+        >
+          {hoveredTip.label}
+        </div>
+      )}
 
       <div className="m-main">
         <header className="m-topbar">
