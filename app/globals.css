@@ -5683,3 +5683,108 @@ html[data-theme="dark"] .m-live-pill.is-live {
   border-top: 1px solid rgba(125, 211, 252, 0.12);
   background: linear-gradient(180deg, #051320 0%, #030c15 100%) !important;
 }
+
+/* ==========================================================================
+   USB Live Serial Sensor Telemetry Grid & Clean Color-Coded Log Lines
+   ========================================================================== */
+
+.serial-live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.serial-live-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--m-surface-2);
+  border: 1px solid var(--m-border);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.serial-live-grid.is-live .serial-live-card {
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+.serial-live-card .sl-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--m-text-muted);
+}
+
+.serial-live-card strong {
+  font-size: 19px;
+  font-weight: 750;
+  color: var(--m-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.serial-live-card small {
+  font-size: 11px;
+  color: var(--m-text-muted);
+  margin: 0;
+}
+
+.serial-live-api strong {
+  font-size: 13.5px;
+  word-break: break-word;
+}
+
+.serial-output-clean {
+  max-height: 290px;
+  overflow-y: auto;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 12px 14px;
+}
+
+.serial-line {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.06);
+}
+
+.serial-ts {
+  color: #64748b;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.serial-txt {
+  word-break: break-all;
+}
+
+.serial-line.tone-data .serial-txt {
+  color: #7dd3fc;
+}
+
+.serial-line.tone-ok .serial-txt {
+  color: #4ade80;
+}
+
+.serial-line.tone-warn .serial-txt {
+  color: #fbbf24;
+}
+
+.serial-line.tone-err .serial-txt {
+  color: #f87171;
+}
+
+.serial-line.tone-info .serial-txt {
+  color: #cbd5e1;
+}
+
+.serial-placeholder {
+  color: #94a3b8;
+  padding: 8px 0;
+}
