@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
+import { evaluateTelemetryAlerts } from "@/lib/alerts/telegram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -433,6 +434,8 @@ export async function POST(req: NextRequest) {
     }
 
     const record = Array.isArray(result) ? result[0] : result;
+    // Non-blocking Telegram threshold alert check (cooldown 15 min per alert type)
+    await evaluateTelemetryAlerts(record).catch(() => {});
     if (skippedColumns.length > 0) {
       return NextResponse.json(
         {
