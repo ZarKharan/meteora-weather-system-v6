@@ -2,12 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
-  Bell,
   Database,
   Palette,
   Radio,
   Save,
-  Send,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -28,9 +26,6 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [form, setForm] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
-  const [tgConfigured, setTgConfigured] = useState<boolean | null>(null);
-  const [tgTesting, setTgTesting] = useState(false);
-  const [tgMsg, setTgMsg] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -57,15 +52,6 @@ export default function SettingsPage() {
 
     setForm(loadDashboardSettings());
 
-    fetch("/api/alerts/test")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (alive && d && typeof d.configured === "boolean") {
-          setTgConfigured(d.configured);
-        }
-      })
-      .catch(() => {});
-
     return () => {
       alive = false;
     };
@@ -80,33 +66,6 @@ export default function SettingsPage() {
     saveDashboardSettings(clean);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
-  }
-
-  async function handleTestTelegram() {
-    setTgTesting(true);
-    setTgMsg("");
-    try {
-      const { data } = await createBrowserSupabase().auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) {
-        setTgMsg("Sesi login tidak ditemukan.");
-        return;
-      }
-      const res = await fetch("/api/alerts/test", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && json.ok) {
-        setTgMsg("Pesan tes berhasil terkirim ke Telegram!");
-      } else {
-        setTgMsg(json.error || "Gagal mengirim pesan tes Telegram.");
-      }
-    } catch {
-      setTgMsg("Gagal menghubungi server.");
-    } finally {
-      setTgTesting(false);
-    }
   }
 
   return (
@@ -284,54 +243,6 @@ export default function SettingsPage() {
                 terpisah khusus ESP32.
               </small>
             </span>
-          </div>
-        </section>
-
-        <section className="m-panel">
-          <div className="m-panel-head">
-            <div className="m-panel-title-icon">
-              <span className="m-icon-badge">
-                <Bell size={16} />
-              </span>
-              <div>
-                <h2>Notifikasi Alert Telegram</h2>
-                <p>
-                  Status:{" "}
-                  <strong>
-                    {tgConfigured === null
-                      ? "Memeriksa…"
-                      : tgConfigured
-                      ? "Aktif (Siap Kirim)"
-                      : "Belum Dikonfigurasi"}
-                  </strong>
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="m-form-stack">
-            <p style={{ fontSize: 13, color: "var(--m-text-muted)", margin: 0 }}>
-              Peringatan otomatis dikirim ke Telegram saat baterai 2S &lt; 6.5V,
-              UV ≥ 8, angin ≥ 10 m/s, atau suhu ≥ 37°C (jeda 15 menit per alert).
-              Set <code>TELEGRAM_BOT_TOKEN</code> &amp;{" "}
-              <code>TELEGRAM_CHAT_ID</code> di Vercel Environment Variables.
-            </p>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="m-btn m-btn-secondary"
-                onClick={() => void handleTestTelegram()}
-                disabled={tgTesting}
-              >
-                <Send size={14} />{" "}
-                {tgTesting ? "Mengirim…" : "Kirim Tes Telegram"}
-              </button>
-              {tgMsg && (
-                <span style={{ fontSize: 12.5, color: "var(--m-text)" }}>
-                  {tgMsg}
-                </span>
-              )}
-            </div>
           </div>
         </section>
       </div>
