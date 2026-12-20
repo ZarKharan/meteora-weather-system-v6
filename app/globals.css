@@ -6489,3 +6489,23 @@ html:not([data-theme="dark"]) .m-shell .m-topbar {
   box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.42) !important;
   color: #ffffff !important;
 }
+
+/* Native 120Hz / ProMotion Compositor Budget (<8.33ms per frame) */
+.landing .about-section,
+.landing .field-section,
+.landing .solutions-section,
+.landing .workflow-section,
+.landing .cta-section,
+.landing .site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
+.m3d-true-canvas {
+  will-change: contents;
+  transform: translateZ(0);
+}
+
+.m-floating-ai-fab {
+  transform: translateZ(0);
+}

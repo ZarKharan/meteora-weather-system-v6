@@ -143,18 +143,22 @@ export default function Meteora3DStation() {
 
     let raf = 0;
     let t = 0;
+    let viewW = 460;
+    let viewH = 450;
+    let isVisible = true;
+    let lastNow = performance.now();
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(280, Math.floor(rect.width || 460));
-      const h = Math.max(340, Math.floor(rect.height || 450));
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+      viewW = Math.max(280, Math.floor(rect.width || 460));
+      viewH = Math.max(340, Math.floor(rect.height || 450));
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", resize, { passive: true });
 
     const lightDir: Vec3 = [0.48, -0.62, 0.62];
     const lLen = Math.hypot(lightDir[0], lightDir[1], lightDir[2]);
@@ -162,20 +166,30 @@ export default function Meteora3DStation() {
     lightDir[1] /= lLen;
     lightDir[2] /= lLen;
 
-    const render = () => {
-      t += 0.032;
+    const render = (now: number) => {
+      if (!isVisible) {
+        raf = 0;
+        return;
+      }
+      // Delta-time normalized to 60Hz baseline so 60Hz, 120Hz, 144Hz & 240Hz run at native FPS with identical physics
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      const dt60 = dtSec * 60;
+
+      t += 0.032 * dt60;
       const st = stateRef.current;
       if (!st.dragging) {
-        st.yaw += st.velYaw;
-        st.pitch += st.velPitch;
-        st.velYaw += (0.0045 - st.velYaw) * 0.04;
-        st.velPitch *= 0.9;
+        st.yaw += st.velYaw * dt60;
+        st.pitch += st.velPitch * dt60;
+        const yawBlend = 1 - Math.pow(1 - 0.04, dt60);
+        const pitchDamp = Math.pow(0.9, dt60);
+        st.velYaw += (0.0045 - st.velYaw) * yawBlend;
+        st.velPitch *= pitchDamp;
         st.pitch = Math.max(-0.52, Math.min(0.52, st.pitch));
       }
 
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || 460;
-      const h = rect.height || 450;
+      const w = viewW;
+      const h = viewH;
       ctx.clearRect(0, 0, w, h);
 
       const faces: Face3D[] = [];
@@ -370,9 +384,23 @@ export default function Meteora3DStation() {
       raf = window.requestAnimationFrame(render);
     };
 
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleNow = entries[0]?.isIntersecting ?? true;
+        isVisible = visibleNow;
+        if (visibleNow && !raf) {
+          lastNow = performance.now();
+          raf = window.requestAnimationFrame(render);
+        }
+      },
+      { threshold: 0.02 }
+    );
+    observer.observe(canvas);
+
     raf = window.requestAnimationFrame(render);
     return () => {
-      window.cancelAnimationFrame(raf);
+      observer.disconnect();
+      if (raf) window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
   }, []);
