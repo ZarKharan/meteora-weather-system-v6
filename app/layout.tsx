@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "METEORA — Stasiun Cuaca Portabel AIoT",
+  title: "METEORA",
   description:
     "Stasiun Cuaca Portabel Berbasis AIoT untuk monitoring suhu udara, arah dan kecepatan angin, radiasi UV, klasifikasi cuaca berbasis Machine Learning, dan visualisasi geospasial.",
   manifest: "/manifest.webmanifest",

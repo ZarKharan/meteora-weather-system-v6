@@ -903,7 +903,7 @@ export default function SensorInstrumentDeck({
               <div>
                 <h3>Lokasi GPS</h3>
                 <small>
-                  {geoPlace ? geoPlace.shortName : "u-blox NEO"}
+                  {isOnline && geoPlace ? geoPlace.shortName : "u-blox NEO"}
                 </small>
               </div>
             </div>
@@ -970,7 +970,7 @@ export default function SensorInstrumentDeck({
                     : "GPS Fix Aktif"
                   : EMPTY_MESSAGES.gpsWaiting}
               </small>
-              {gpsPosition && (
+              {isOnline && gpsPosition && (
                 <button
                   type="button"
                   className="inst-copy-btn"

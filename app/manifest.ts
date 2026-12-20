@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "METEORA — Stasiun Cuaca Portabel AIoT",
+    name: "METEORA",
     short_name: "METEORA",
     description:
       "Monitoring cuaca real-time berbasis ESP32, sensor lingkungan, peta GPS, dan asisten AI.",

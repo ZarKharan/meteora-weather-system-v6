@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -137,15 +136,15 @@ export default function LandingPage() {
   return (
     <main className="landing">
       <header className="landing-nav">
-        <a href="#beranda" className="logo-lockup">
-          <Image
-            src="/images/meteora-logo.png"
+        <a href="#beranda" className="logo-lockup m-landing-brand">
+          <img
+            src="/icon.svg"
             alt="Logo METEORA"
-            width={176}
-            height={52}
-            priority
+            width={34}
+            height={34}
+            className="m-landing-brand-icon"
           />
-          <span className="logo-fallback">METEORA</span>
+          <span className="m-landing-brand-text">METEORA</span>
         </a>
         <nav className={`nav-pill ${mobileOpen ? "nav-open" : ""}`}>
           {nav.map(([label, href]) => (
@@ -430,19 +429,30 @@ export default function LandingPage() {
             Masuk ke dashboard untuk melihat monitoring live, peta cuaca, grafik
             historis, dan asisten AI.
           </p>
-          <Link className="btn btn-light" href="/login">
-            Masuk / Daftar <ArrowRight size={17} />
-          </Link>
-          <a
-            className="manual-cta-link"
-            href="/manual-penggunaan.pdf"
-            target="_blank"
-          >
-            <BookOpen size={16} /> Baca buku panduan penggunaan
-          </a>
+          <div className="cta-actions">
+            <Link className="btn btn-light" href="/login">
+              Masuk / Daftar <ArrowRight size={17} />
+            </Link>
+            <a
+              className="manual-cta-link"
+              href="/manual-penggunaan.pdf"
+              target="_blank"
+            >
+              <BookOpen size={16} /> Baca buku panduan penggunaan
+            </a>
+          </div>
         </div>
         <div className="cta-mark">
-          <Image src="/images/meteora-logo.png" alt="" width={300} height={90} />
+          <div className="cta-brand-lockup">
+            <img
+              src="/icon.svg"
+              alt="Logo METEORA"
+              width={56}
+              height={56}
+              className="cta-brand-icon"
+            />
+            <strong className="cta-brand-wordmark">METEORA</strong>
+          </div>
           <span>PORTABLE AIoT WEATHER STATION</span>
         </div>
       </section>
@@ -450,12 +460,16 @@ export default function LandingPage() {
       <footer className="site-footer">
         <div className="footer-main">
           <div className="footer-brand">
-            <Image
-              src="/images/meteora-logo.png"
-              alt="METEORA"
-              width={190}
-              height={55}
-            />
+            <div className="m-landing-brand footer-brand-lockup">
+              <img
+                src="/icon.svg"
+                alt="METEORA"
+                width={32}
+                height={32}
+                className="m-landing-brand-icon"
+              />
+              <span className="m-landing-brand-text">METEORA</span>
+            </div>
             <p>
               Stasiun cuaca portabel untuk membaca kondisi lingkungan melalui
               sensor, GPS, dan analisis data.

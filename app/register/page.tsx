@@ -1,12 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
-  CloudSun,
   Eye,
   EyeOff,
   LoaderCircle,
@@ -80,27 +78,31 @@ export default function RegisterPage() {
         <Link href="/login" className="m-splash-back">
           <ArrowLeft size={15} /> Kembali ke login
         </Link>
-        <div className="m-splash-logo-pill">
-          <Image
-            src="/images/meteora-logo.png"
-            alt="Logo METEORA"
-            width={136}
-            height={42}
-            priority
-          />
-        </div>
       </header>
 
       <div className="m-splash-stage">
-        <div className="login-card v3-login-card m-register-card-glass">
-          <div className="login-card-icon">
-            {message ? <CheckCircle2 size={24} /> : <CloudSun size={24} />}
+        <div className="login-card v3-login-card m-login-minimal">
+          <div className="m-login-brand-center">
+            {message ? (
+              <div className="m-login-ok-ring">
+                <CheckCircle2 size={30} />
+              </div>
+            ) : (
+              <img
+                src="/icon.svg"
+                alt="Logo METEORA"
+                width={54}
+                height={54}
+                className="m-login-emblem"
+              />
+            )}
+            <h2>{message ? "Pendaftaran Berhasil" : "METEORA"}</h2>
+            <p className="m-login-sub">
+              {message
+                ? "Silakan verifikasi email Anda."
+                : "Buat akun baru untuk akses dashboard"}
+            </p>
           </div>
-          <span className="login-eyebrow">GABUNG METEORA</span>
-          <h2>{message ? "Pendaftaran Berhasil" : "Buat Akun Baru"}</h2>
-          <p>
-            Daftarkan akun untuk masuk ke ruang pemantauan cuaca AIoT METEORA.
-          </p>
 
           {message ? (
             <div className="register-success">

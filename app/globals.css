@@ -6124,3 +6124,287 @@ input[type="password"]::-ms-clear {
   font-size: 13px !important;
   color: rgba(203, 213, 225, 0.78) !important;
 }
+
+/* ==========================================================================
+   Seamless Full-Page Gradient Flow, Crisp Dark-BG Logos, CTA Spacing & Fluid Motion
+   ========================================================================== */
+
+:root {
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 220ms;
+  --dur-med: 380ms;
+  --dur-reveal: 620ms;
+}
+
+/* Crisp light brand lockup on dark header / CTA / footer */
+.m-landing-brand {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.m-landing-brand-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.m-landing-brand-text {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f4faf8;
+  line-height: 1;
+}
+
+.footer-brand-lockup {
+  margin-bottom: 14px;
+}
+
+/* Seamless Hero -> Ticker melt (eliminates diagonal backdrop seam at bottom of hero) */
+.landing .hero-section {
+  position: relative;
+}
+
+.landing .hero-section::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 140px;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 31, 48, 0) 0%,
+    rgba(10, 31, 48, 0.45) 48%,
+    #0a1f30 100%
+  );
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Subpixel overlap across every landing section so 125% Windows DPI never shows 1px cracks */
+.landing .ticker,
+.landing .about-section,
+.landing .field-section,
+.landing .solutions-section,
+.landing .workflow-section,
+.landing .cta-section,
+.landing .site-footer {
+  margin-top: -1px;
+}
+
+.landing .ticker {
+  border-top: none !important;
+  border-bottom: none !important;
+  background: linear-gradient(180deg, #0a1f30 0%, #0d2436 100%) !important;
+}
+
+.landing .field-section {
+  background: linear-gradient(180deg, #f8fafc 0%, #eff6f8 50%, #f4f8fa 100%) !important;
+}
+
+.landing .solutions-section {
+  background: linear-gradient(180deg, #f4f8fa 0%, #ffffff 48%, #f1f6f9 100%) !important;
+}
+
+/* Seamless Workflow -> CTA -> Footer (zero clipped glow, zero hard border) */
+.landing .cta-section {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0 !important;
+  padding: 92px 8% 84px !important;
+  background: linear-gradient(
+    180deg,
+    #0b2032 0%,
+    #091c2d 42%,
+    #071726 76%,
+    #051320 100%
+  ) !important;
+}
+
+.landing .cta-glow {
+  position: absolute;
+  width: 520px;
+  height: 320px;
+  right: 4%;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(20, 156, 120, 0.22) 0%,
+    rgba(14, 116, 144, 0.08) 42%,
+    rgba(7, 23, 38, 0) 72%
+  );
+  filter: none !important;
+  pointer-events: none;
+}
+
+.landing .site-footer {
+  border-top: none !important;
+  padding-top: 64px !important;
+  background: linear-gradient(
+    180deg,
+    #051320 0%,
+    #040f1a 55%,
+    #030b14 100%
+  ) !important;
+}
+
+/* Generous, balanced spacing between Masuk/Daftar button & Baca buku panduan link */
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 28px;
+  margin-top: 28px;
+}
+
+.cta-actions .manual-cta-link {
+  margin-top: 0 !important;
+  font-size: 13px !important;
+  color: #bcebd6;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(188, 235, 214, 0.38);
+  padding-bottom: 3px;
+  transition: color var(--dur-fast) var(--ease-fluid),
+    border-color var(--dur-fast) var(--ease-fluid),
+    transform var(--dur-fast) var(--ease-fluid);
+}
+
+.cta-actions .manual-cta-link:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.8);
+  transform: translateX(3px);
+}
+
+.cta-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+
+.cta-brand-icon {
+  width: 54px !important;
+  height: 54px !important;
+  border-radius: 15px;
+  box-shadow: 0 12px 28px rgba(14, 165, 233, 0.24);
+}
+
+.cta-brand-wordmark {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f4faf8;
+  line-height: 1;
+}
+
+/* Synchronized Lightweight GPU-Only Scroll Reveal & Micro-Interactions */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity var(--dur-reveal) var(--ease-fluid),
+    transform var(--dur-reveal) var(--ease-fluid);
+}
+
+.reveal-on-scroll.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.reveal-on-scroll .field-card,
+.reveal-on-scroll .feature-card,
+.reveal-on-scroll .step-card,
+.reveal-on-scroll .sensor-chip {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 520ms var(--ease-fluid),
+    transform 520ms var(--ease-fluid),
+    border-color var(--dur-fast) var(--ease-fluid),
+    box-shadow var(--dur-fast) var(--ease-fluid);
+}
+
+.reveal-on-scroll.is-visible .field-card,
+.reveal-on-scroll.is-visible .feature-card,
+.reveal-on-scroll.is-visible .step-card,
+.reveal-on-scroll.is-visible .sensor-chip {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.reveal-on-scroll.is-visible .field-card:nth-child(2),
+.reveal-on-scroll.is-visible .feature-card:nth-child(2),
+.reveal-on-scroll.is-visible .step-card:nth-child(2),
+.reveal-on-scroll.is-visible .sensor-chip:nth-child(2) {
+  transition-delay: 65ms;
+}
+
+.reveal-on-scroll.is-visible .field-card:nth-child(3),
+.reveal-on-scroll.is-visible .feature-card:nth-child(3),
+.reveal-on-scroll.is-visible .step-card:nth-child(3),
+.reveal-on-scroll.is-visible .sensor-chip:nth-child(3) {
+  transition-delay: 130ms;
+}
+
+.reveal-on-scroll.is-visible .field-card:nth-child(4),
+.reveal-on-scroll.is-visible .feature-card:nth-child(4),
+.reveal-on-scroll.is-visible .step-card:nth-child(4),
+.reveal-on-scroll.is-visible .sensor-chip:nth-child(4) {
+  transition-delay: 195ms;
+}
+
+.reveal-on-scroll.is-visible .sensor-chip:nth-child(5) {
+  transition-delay: 250ms;
+}
+
+.reveal-on-scroll.is-visible .sensor-chip:nth-child(6) {
+  transition-delay: 300ms;
+}
+
+/* Unified crisp hover physics (transform/opacity/color only — zero jank) */
+.landing .btn,
+.landing .nav-cta,
+.landing .nav-pill a,
+.landing .text-link {
+  transition: transform var(--dur-fast) var(--ease-fluid),
+    background-color var(--dur-fast) var(--ease-fluid),
+    border-color var(--dur-fast) var(--ease-fluid),
+    color var(--dur-fast) var(--ease-fluid),
+    box-shadow var(--dur-fast) var(--ease-fluid);
+}
+
+.landing .btn:hover,
+.landing .nav-cta:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+.landing .btn:active,
+.landing .nav-cta:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+.landing .field-card:hover,
+.landing .feature-card:hover,
+.landing .step-card:hover {
+  transform: translate3d(0, -4px, 0);
+  transition-delay: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-on-scroll,
+  .reveal-on-scroll .field-card,
+  .reveal-on-scroll .feature-card,
+  .reveal-on-scroll .step-card,
+  .reveal-on-scroll .sensor-chip {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -119,10 +119,18 @@ export default function WeatherMap({
         <div className="m-map-status">
           <MapPin size={15} />
           <span>
-            <strong>{geoPlace ? geoPlace.shortName : "GPS Fix Aktif"}</strong>
-            {gpsPosition.satellites !== null
-              ? ` · ${gpsPosition.satellites} satelit`
-              : ""}
+            {online ? (
+              <>
+                <strong>{geoPlace ? geoPlace.shortName : "GPS Fix Aktif"}</strong>
+                {gpsPosition.satellites !== null
+                  ? ` · ${gpsPosition.satellites} satelit`
+                  : ""}
+              </>
+            ) : (
+              <>
+                <strong>Perangkat Offline</strong> · Menunggu sinyal perangkat
+              </>
+            )}
           </span>
         </div>
         <div className="m-segmented" role="group" aria-label="Pilih tampilan peta">
