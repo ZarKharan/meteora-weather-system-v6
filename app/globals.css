@@ -6509,3 +6509,210 @@ html:not([data-theme="dark"]) .m-shell .m-topbar {
 .m-floating-ai-fab {
   transform: translateZ(0);
 }
+
+/* ==========================================================================
+   HD Field Card Photos + Cross-Platform (Windows, Android & iOS) Polish
+   ========================================================================== */
+
+html,
+body,
+.landing,
+.m-shell,
+.m-main {
+  overflow-x: clip;
+}
+
+.m-shell,
+.m-splash-login {
+  min-height: 100dvh;
+}
+
+/* Clean HD Field Photos (overrides legacy broken CSS background-image crop) */
+.field-card .field-art {
+  position: relative !important;
+  height: 210px !important;
+  overflow: hidden !important;
+  background: #0d2233 !important;
+  background-image: none !important;
+}
+
+.field-card .field-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  transition: transform 480ms var(--ease-fluid);
+}
+
+.field-card:hover .field-photo {
+  transform: scale(1.045);
+}
+
+.field-card .field-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 20, 32, 0.22) 0%,
+    rgba(6, 20, 32, 0.02) 45%,
+    rgba(6, 20, 32, 0.28) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.field-card .field-tag {
+  z-index: 2 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 26, 40, 0.84) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Disable desktop hover liquid follower on touch devices (Android & iOS) */
+@media (hover: none), (pointer: coarse), (max-width: 820px) {
+  .m-liquid-follower {
+    display: none !important;
+  }
+}
+
+/* Android & iOS Mobile Drawer Fix (always full-width opaque drawer with labels) */
+@media (max-width: 820px) {
+  .m-shell.is-collapsed .m-sidebar,
+  .m-shell .m-sidebar {
+    position: fixed !important;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(286px, 84vw) !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    z-index: 95 !important;
+    padding: max(16px, env(safe-area-inset-top)) 16px
+      max(18px, env(safe-area-inset-bottom)) !important;
+    background: #ffffff !important;
+    border-right: 1px solid rgba(15, 23, 42, 0.1) !important;
+    box-shadow: 16px 0 44px rgba(2, 8, 23, 0.45) !important;
+    transform: translate3d(-105%, 0, 0);
+    transition: transform 280ms var(--ease-fluid) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html[data-theme="dark"] .m-shell.is-collapsed .m-sidebar,
+  html[data-theme="dark"] .m-shell .m-sidebar {
+    background: #0b1826 !important;
+    border-right: 1px solid rgba(125, 211, 252, 0.14) !important;
+  }
+
+  .m-shell.is-collapsed .m-sidebar.mobile-open,
+  .m-shell .m-sidebar.mobile-open {
+    transform: translate3d(0, 0, 0) !important;
+  }
+
+  .m-mobile-backdrop {
+    z-index: 85 !important;
+    background: rgba(3, 10, 18, 0.72) !important;
+  }
+
+  /* Restore full horizontal header, text labels & group headings inside mobile drawer */
+  .m-shell.is-collapsed .m-sidebar-head {
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .m-shell.is-collapsed .m-brand-text {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .m-shell.is-collapsed .m-nav-group {
+    display: block !important;
+    padding: 12px 10px 6px !important;
+    text-align: left !important;
+  }
+
+  .m-shell.is-collapsed .m-nav-link.m-rail-btn {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 44px;
+    margin: 2px 0 !important;
+    padding: 10px 14px !important;
+    border-radius: 12px !important;
+    justify-content: flex-start !important;
+    gap: 12px !important;
+    transform: none !important;
+  }
+
+  .m-shell.is-collapsed .m-nav-link.m-rail-btn span {
+    display: inline !important;
+    font-size: 14px;
+  }
+
+  .m-shell.is-collapsed .m-nav-link.m-rail-btn.active {
+    background: rgba(56, 189, 248, 0.16) !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.34) !important;
+  }
+
+  .m-shell.is-collapsed .m-station-card {
+    display: flex !important;
+  }
+
+  .m-sidebar-edge-toggle {
+    display: none !important;
+  }
+
+  .m-sidebar-close-mobile {
+    display: grid !important;
+    place-items: center !important;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+
+  .m-mobile-menu-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  /* Safe-area & clean wrapping for Topbar and Floating AI button on iOS/Android */
+  .m-shell .m-topbar {
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px !important;
+    gap: 10px !important;
+  }
+
+  .m-topbar-right {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px !important;
+  }
+
+  .m-floating-ai-fab {
+    right: 14px !important;
+    bottom: max(16px, calc(12px + env(safe-area-inset-bottom))) !important;
+  }
+
+  /* Beranda 3D canvas & Hero fit nicely on Android/iOS screens */
+  .m3d-true-canvas {
+    height: 360px !important;
+    max-width: 100% !important;
+  }
+
+  .landing .about-section {
+    padding-top: 190px !important;
+  }
+
+  .landing .workflow-section {
+    padding-bottom: 160px !important;
+  }
+}

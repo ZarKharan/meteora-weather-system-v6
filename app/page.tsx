@@ -82,6 +82,7 @@ const places = [
     desc: "Amati perubahan suhu, kelembapan, dan angin di area terbuka yang mendukung kegiatan pertanian.",
     icon: Sprout,
     cls: "field-rice",
+    img: "/images/field-rice.jpg",
   },
   {
     title: "Kebun dan perkebunan",
@@ -89,6 +90,7 @@ const places = [
     desc: "Lakukan pengamatan mikroklimat di sekitar tanaman, kebun, atau lahan penghijauan.",
     icon: Trees,
     cls: "field-garden",
+    img: "/images/field-garden.jpg",
   },
   {
     title: "Pekarangan rumah",
@@ -96,6 +98,7 @@ const places = [
     desc: "Pantau kondisi lingkungan sekitar rumah atau fasilitas umum dengan penempatan alat yang aman.",
     icon: House,
     cls: "field-home",
+    img: "/images/field-home.jpg",
   },
   {
     title: "Kawasan perkotaan",
@@ -103,6 +106,7 @@ const places = [
     desc: "Bandingkan kondisi lingkungan di area permukiman atau ruang terbuka perkotaan.",
     icon: Building2,
     cls: "field-city",
+    img: "/images/field-city.jpg",
   },
 ];
 
@@ -296,30 +300,25 @@ export default function LandingPage() {
           </Link>
         </div>
         <div className="field-grid">
-          {places.map((p) => {
-            const Icon = p.icon;
-            return (
-              <article className={`field-card ${p.cls}`} key={p.title}>
-                <div className="field-art">
-                  <div className="field-sun" />
-                  <div className="field-horizon" />
-                  <div className="field-station">
-                    <span>METEORA</span>
-                    <i />
-                  </div>
-                  <div className="field-landmark">
-                    <Icon size={43} />
-                  </div>
-                  <div className="field-tag">{p.tag}</div>
-                </div>
-                <div className="field-copy">
-                  <span>{p.tag}</span>
-                  <h3>{p.title}</h3>
-                  <p>{p.desc}</p>
-                </div>
-              </article>
-            );
-          })}
+          {places.map((p) => (
+            <article className={`field-card ${p.cls}`} key={p.title}>
+              <div className="field-art">
+                <img
+                  src={p.img}
+                  alt={p.title}
+                  className="field-photo"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <div className="field-tag">{p.tag}</div>
+              </div>
+              <div className="field-copy">
+                <span>{p.tag}</span>
+                <h3>{p.title}</h3>
+                <p>{p.desc}</p>
+              </div>
+            </article>
+          ))}
         </div>
         <p className="field-note">
           Ilustrasi area penggunaan. Tempatkan alat di area terbuka dan aman;

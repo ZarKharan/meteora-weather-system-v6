@@ -70,7 +70,7 @@ export default function DashboardShell({
   }, [pathname]);
 
   function moveOrb(label: string, el: HTMLElement) {
-    if (!collapsed) return;
+    if (!collapsed || (typeof window !== "undefined" && window.innerWidth <= 820)) return;
     const rect = el.getBoundingClientRect();
     setOrbState({
       visible: true,
