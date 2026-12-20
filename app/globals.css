@@ -3852,29 +3852,46 @@ html[data-theme="dark"] {
   --m-chart-grid: rgba(255, 255, 255, 0.09);
 }
 
-/* Atmospheric Misty Sky Backdrop for Dashboard */
+/* Atmospheric Misty Sky Backdrop for Dashboard (GPU-friendly, no background-attachment: fixed jank) */
 .m-shell {
-  background:
-    radial-gradient(ellipse at 20% 0%, rgba(125, 211, 252, 0.28) 0%, transparent 55%),
-    radial-gradient(ellipse at 85% 15%, rgba(148, 163, 184, 0.22) 0%, transparent 50%),
-    linear-gradient(180deg, #dde8f3 0%, #eaf1f8 52%, #f4f8fc 100%);
-  background-attachment: fixed;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, #dde8f3 0%, #eaf1f8 52%, #f4f8fc 100%);
 }
 
 html[data-theme="dark"] .m-shell {
+  background: linear-gradient(180deg, #162432 0%, #1c2c3c 45%, #121d28 100%);
+}
+
+.m-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
   background:
-    radial-gradient(ellipse at 18% 0%, rgba(56, 189, 248, 0.18) 0%, transparent 50%),
-    radial-gradient(ellipse at 82% 20%, rgba(100, 116, 139, 0.24) 0%, transparent 52%),
-    linear-gradient(180deg, #1d2d3d 0%, #243647 45%, #16222e 100%);
-  background-attachment: fixed;
+    radial-gradient(ellipse at 20% 0%, rgba(125, 211, 252, 0.24) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 15%, rgba(148, 163, 184, 0.18) 0%, transparent 50%);
+}
+
+html[data-theme="dark"] .m-shell::before {
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 50%),
+    radial-gradient(ellipse at 82% 20%, rgba(100, 116, 139, 0.2) 0%, transparent 52%);
 }
 
 .m-shell .m-sidebar,
 .m-shell .m-panel,
-.m-shell .inst-module,
+.m-shell .inst-module {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  contain: layout style;
+}
+
 .m-shell .m-floating-ai-panel {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .m-shell .m-btn-primary,
@@ -4545,14 +4562,8 @@ html[data-theme="dark"] .m-live-pill.is-live {
 }
 
 .m-shell .m-nav-link.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 22%;
-  bottom: 22%;
-  width: 3px;
-  border-radius: 0 4px 4px 0;
-  background: var(--m-primary);
+  display: none !important;
+  content: none !important;
 }
 
 /* MSN / Apple Weather Unified Tabbed Chart Console */
@@ -6407,4 +6418,74 @@ input[type="password"]::-ms-clear {
     transform: none !important;
     transition: none !important;
   }
+}
+
+/* ==========================================================================
+   Hide Native Scrollbars Globally & Lock 60 FPS GPU-Composited Scrolling
+   ========================================================================== */
+
+html,
+body,
+.m-shell,
+.m-main,
+.m-nav,
+.m-table-wrap,
+.msn-timeline-track,
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+html,
+body {
+  overscroll-behavior-y: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Remove heavy per-frame backdrop-filter on sticky/scrolling dashboard surfaces for locked 60 FPS */
+.m-shell .m-topbar,
+.m-shell .m-panel,
+.m-shell .inst-module,
+.m-shell .m-card,
+.m-shell .m-chart-card,
+.m-shell .msn-chart-panel,
+.landing .landing-nav .nav-pill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.m-shell .m-topbar {
+  background: rgba(16, 30, 44, 0.94) !important;
+  transform: translateZ(0);
+}
+
+html:not([data-theme="dark"]) .m-shell .m-topbar {
+  background: rgba(244, 248, 252, 0.95) !important;
+}
+
+.m-shell .m-sidebar {
+  transform: translateZ(0);
+}
+
+.landing .landing-nav .nav-pill {
+  background: rgba(10, 29, 43, 0.88) !important;
+}
+
+/* Ensure active collapsed sidebar circle is clean (no left blue bar) */
+.m-shell.is-collapsed .m-nav-link.m-rail-btn.active {
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(56, 189, 248, 0.28) 0%,
+    rgba(14, 165, 233, 0.14) 100%
+  ) !important;
+  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.42) !important;
+  color: #ffffff !important;
 }

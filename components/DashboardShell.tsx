@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
@@ -54,12 +54,20 @@ export default function DashboardShell({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState("");
   const [orbState, setOrbState] = useState<{
     visible: boolean;
     label: string;
     top: number;
     left: number;
   }>({ visible: false, label: "", top: 0, left: 0 });
+
+  useEffect(() => {
+    const syncHash = () => setActiveHash(window.location.hash || "");
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [pathname]);
 
   function moveOrb(label: string, el: HTMLElement) {
     if (!collapsed) return;
@@ -79,6 +87,21 @@ export default function DashboardShell({
   function navigateTo(href: string) {
     setMobileOpen(false);
     hideOrb();
+    const hashIdx = href.indexOf("#");
+    const targetPath = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
+    const targetHash = hashIdx >= 0 ? href.slice(hashIdx) : "";
+    setActiveHash(targetHash);
+    if (targetPath === pathname) {
+      if (targetHash) {
+        window.history.replaceState(null, "", href);
+        const el = document.getElementById(targetHash.slice(1));
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.history.replaceState(null, "", targetPath);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
     router.push(href);
   }
 
@@ -92,6 +115,8 @@ export default function DashboardShell({
   }
 
   const isDashboardRoot = pathname === "/dashboard";
+  const isOverviewActive = isDashboardRoot && activeHash !== "#forecast";
+  const isForecastActive = isDashboardRoot && activeHash === "#forecast";
   const deviceId = deviceStatus?.deviceId || DEFAULT_DEVICE_ID;
   const online = deviceStatus?.online ?? false;
   const hasTelemetry = deviceStatus?.hasAnyTelemetry ?? false;
@@ -172,7 +197,7 @@ export default function DashboardShell({
           <span className="m-nav-group">WEATHER INTELLIGENCE</span>
           <button
             type="button"
-            className={`m-nav-link m-rail-btn ${isDashboardRoot ? "active" : ""}`}
+            className={`m-nav-link m-rail-btn ${isOverviewActive ? "active" : ""}`}
             onMouseEnter={(e) => moveOrb("Overview", e.currentTarget)}
             onClick={() => navigateTo("/dashboard")}
           >
@@ -190,7 +215,7 @@ export default function DashboardShell({
           </button>
           <button
             type="button"
-            className="m-nav-link m-rail-btn"
+            className={`m-nav-link m-rail-btn ${isForecastActive ? "active" : ""}`}
             onMouseEnter={(e) => moveOrb("Weather Forecast", e.currentTarget)}
             onClick={() => navigateTo("/dashboard#forecast")}
           >
