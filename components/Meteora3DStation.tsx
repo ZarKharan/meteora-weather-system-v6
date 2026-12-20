@@ -1,80 +1,394 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useRef, type PointerEvent } from "react";
 
-type SensorKey = "sht31" | "uv" | "anem" | "vane" | "esp32" | "gps";
+type Vec3 = [number, number, number];
 
-const SENSOR_SPECS: Record<
-  SensorKey,
-  { name: string; role: string; accent: string }
-> = {
-  anem: {
-    name: "Cup Anemometer (3-Cup)",
-    role: "Kecepatan angin real-time · Interrupt GPIO 27",
-    accent: "#38bdf8",
-  },
-  sht31: {
-    name: "SHT31 + Stevenson Shield",
-    role: "Suhu & Kelembapan presisi tinggi · I²C 0x44",
-    accent: "#f59e0b",
-  },
-  uv: {
-    name: "GUVA-S12SD UV Radiometer",
-    role: "Indeks UV 240–370nm · Auto-Ranging ADC",
-    accent: "#a78bfa",
-  },
-  vane: {
-    name: "Wind Vane (Hanging Mount)",
-    role: "Arah angin 8–16 titik kompas · UART1 Serial",
-    accent: "#34d399",
-  },
-  esp32: {
-    name: "Box Elektronik · ESP32 + 2S2P",
-    role: "Wi-Fi Auto-Failover, OTA, & LittleFS Offline Buffer",
-    accent: "#22c55e",
-  },
-  gps: {
-    name: "u-blox NEO-M8N GNSS",
-    role: "Koordinat GPS & Geolocation · UART2",
-    accent: "#38bdf8",
-  },
-};
+interface Face3D {
+  pts: Vec3[];
+  color: [number, number, number];
+  alpha?: number;
+  emissive?: number;
+  stroke?: string;
+}
+
+function rotatePoint(p: Vec3, yaw: number, pitch: number): Vec3 {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+
+  // Rotate around Y (yaw)
+  const x1 = p[0] * cy + p[2] * sy;
+  const y1 = p[1];
+  const z1 = -p[0] * sy + p[2] * cy;
+
+  // Rotate around X (pitch)
+  const x2 = x1;
+  const y2 = y1 * cp - z1 * sp;
+  const z2 = y1 * sp + z1 * cp;
+  return [x2, y2, z2];
+}
+
+function addBox(
+  faces: Face3D[],
+  cx: number,
+  cy: number,
+  cz: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const hx = sx / 2;
+  const hy = sy / 2;
+  const hz = sz / 2;
+  const v: Vec3[] = [
+    [cx - hx, cy - hy, cz - hz],
+    [cx + hx, cy - hy, cz - hz],
+    [cx + hx, cy + hy, cz - hz],
+    [cx - hx, cy + hy, cz - hz],
+    [cx - hx, cy - hy, cz + hz],
+    [cx + hx, cy - hy, cz + hz],
+    [cx + hx, cy + hy, cz + hz],
+    [cx - hx, cy + hy, cz + hz],
+  ];
+  const quads = [
+    [4, 5, 6, 7], // front
+    [1, 0, 3, 2], // back
+    [0, 4, 7, 3], // left
+    [5, 1, 2, 6], // right
+    [3, 2, 6, 7], // top (y down -> bottom visually)
+    [0, 1, 5, 4], // top visually (smaller y)
+  ];
+  for (const q of quads) {
+    faces.push({
+      pts: [v[q[0]], v[q[1]], v[q[2]], v[q[3]]],
+      color,
+      emissive,
+    });
+  }
+}
+
+function addCylinder(
+  faces: Face3D[],
+  p1: Vec3,
+  p2: Vec3,
+  radius: number,
+  segments: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const dx = p2[0] - p1[0];
+  const dy = p2[1] - p1[1];
+  const dz = p2[2] - p1[2];
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const uz = dz / len;
+
+  // Orthonormal basis perpendicular to axis
+  const ref: Vec3 = Math.abs(uy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let bx = uy * ref[2] - uz * ref[1];
+  let by = uz * ref[0] - ux * ref[2];
+  let bz = ux * ref[1] - uy * ref[0];
+  const bLen = Math.hypot(bx, by, bz) || 1;
+  bx /= bLen;
+  by /= bLen;
+  bz /= bLen;
+
+  const cx = uy * bz - uz * by;
+  const cy = uz * bx - ux * bz;
+  const cz = ux * by - uy * bx;
+
+  const ring1: Vec3[] = [];
+  const ring2: Vec3[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    const ca = Math.cos(a) * radius;
+    const sa = Math.sin(a) * radius;
+    const ox = bx * ca + cx * sa;
+    const oy = by * ca + cy * sa;
+    const oz = bz * ca + cz * sa;
+    ring1.push([p1[0] + ox, p1[1] + oy, p1[2] + oz]);
+    ring2.push([p2[0] + ox, p2[1] + oy, p2[2] + oz]);
+  }
+
+  for (let i = 0; i < segments; i++) {
+    const ni = (i + 1) % segments;
+    faces.push({
+      pts: [ring1[i], ring1[ni], ring2[ni], ring2[i]],
+      color,
+      emissive,
+    });
+  }
+  // End caps
+  faces.push({ pts: [...ring1].reverse(), color, emissive });
+  faces.push({ pts: ring2, color, emissive });
+}
 
 export default function Meteora3DStation() {
-  const [rot, setRot] = useState({ rx: 5, ry: -12 });
-  const [dragging, setDragging] = useState(false);
-  const [active, setActive] = useState<SensorKey>("anem");
-  const lastPos = useRef<{ x: number; y: number } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef({
+    yaw: 0.45,
+    pitch: 0.16,
+    velYaw: 0.0045,
+    velPitch: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  });
 
-  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    setDragging(true);
-    lastPos.current = { x: e.clientX, y: e.clientY };
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let raf = 0;
+    let t = 0;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(280, Math.floor(rect.width || 440));
+      const h = Math.max(320, Math.floor(rect.height || 440));
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const lightDir: Vec3 = [0.48, -0.62, 0.62];
+    const lLen = Math.hypot(lightDir[0], lightDir[1], lightDir[2]);
+    lightDir[0] /= lLen;
+    lightDir[1] /= lLen;
+    lightDir[2] /= lLen;
+
+    const render = () => {
+      t += 0.032;
+      const st = stateRef.current;
+      if (!st.dragging) {
+        st.yaw += st.velYaw;
+        st.pitch += st.velPitch;
+        // Smoothly damp velocity back to gentle auto-orbit
+        st.velYaw += (0.0045 - st.velYaw) * 0.04;
+        st.velPitch *= 0.9;
+        st.pitch = Math.max(-0.55, Math.min(0.55, st.pitch));
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width || 440;
+      const h = rect.height || 440;
+      ctx.clearRect(0, 0, w, h);
+
+      const faces: Face3D[] = [];
+
+      // 1. Tripod 3 Angled Aluminum Legs (y=0 center, y=+155 ground)
+      const legCol: [number, number, number] = [100, 122, 148];
+      const footCol: [number, number, number] = [38, 52, 70];
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3 + Math.PI / 6;
+        const foot: Vec3 = [Math.cos(ang) * 92, 152, Math.sin(ang) * 92];
+        addCylinder(faces, [0, 74, 0], foot, 5.2, 8, legCol);
+        addCylinder(faces, foot, [foot[0], foot[1] + 6, foot[2]], 7.5, 8, footCol);
+      }
+      // Tripod collar hub
+      addCylinder(faces, [0, 62, 0], [0, 86, 0], 14, 12, [45, 62, 82]);
+
+      // 2. Main Vertical Mast (Anodized Dark Slate Aluminum)
+      addCylinder(faces, [0, -108, 0], [0, 82, 0], 7.5, 12, [76, 98, 122]);
+
+      // 3. Horizontal Crossbar Arm
+      addCylinder(faces, [-96, -98, 0], [96, -98, 0], 5.8, 10, [118, 140, 165]);
+      // Crossbar center clamp
+      addBox(faces, 0, -98, 0, 22, 18, 22, [44, 62, 84]);
+
+      // 4. Waterproof ESP32 Electronics Enclosure (3D Box on Mast)
+      addBox(faces, 0, 6, 18, 48, 66, 28, [40, 56, 76]);
+      // Front bezel + glowing OLED telemetry screen + green/cyan status LEDs
+      addBox(faces, 0, -4, 33, 34, 24, 2, [22, 163, 74], 0.55);
+      addBox(faces, -8, 18, 33, 5, 5, 2, [56, 189, 248], 0.85);
+      addBox(faces, 6, 18, 33, 5, 5, 2, [52, 211, 153], 0.85);
+
+      // 5. u-blox NEO-M8N GPS Ceramic Puck Module (side bracket)
+      addCylinder(faces, [0, 48, 0], [-30, 48, 6], 3.2, 6, [85, 105, 125]);
+      addBox(faces, -36, 44, 6, 22, 10, 22, [226, 232, 240], 0.08);
+      addBox(faces, -36, 38, 6, 14, 3, 14, [180, 142, 92], 0.1);
+
+      // 6. SHT31 Stevenson Radiation Shield (Left Arm — 5 Stacked 3D Plates)
+      addCylinder(faces, [-78, -98, 0], [-78, -138, 0], 4, 8, [148, 163, 184]);
+      for (let p = 0; p < 5; p++) {
+        const py = -108 - p * 8;
+        addCylinder(faces, [-78, py, 0], [-78, py - 3.5, 0], 20 - (p === 4 ? 3 : 0), 12, [232, 240, 248], 0.08);
+      }
+
+      // 7. GUVA-S12SD UV Radiometer Sensor (Violet Dome on Arm)
+      addBox(faces, -38, -106, 0, 18, 10, 18, [56, 48, 92]);
+      addCylinder(faces, [-38, -111, 0], [-38, -117, 0], 6.5, 10, [167, 139, 250], 0.5);
+
+      // 8. Spinning 3-Cup 3D Anemometer (Top Center Mast)
+      addCylinder(faces, [0, -108, 0], [0, -148, 0], 4.8, 10, [148, 163, 184]);
+      addCylinder(faces, [0, -144, 0], [0, -154, 0], 10, 12, [56, 189, 248], 0.25);
+      const spinAng = t * 1.9;
+      for (let c = 0; c < 3; c++) {
+        const a = spinAng + (c * Math.PI * 2) / 3;
+        const tipX = Math.cos(a) * 38;
+        const tipZ = Math.sin(a) * 38;
+        addCylinder(faces, [0, -149, 0], [tipX, -149, tipZ], 2.2, 6, [186, 204, 224]);
+        // 3D Cup bowl oriented tangentially
+        const tx = -Math.sin(a) * 6;
+        const tz = Math.cos(a) * 6;
+        addCylinder(
+          faces,
+          [tipX - tx, -149, tipZ - tz],
+          [tipX + tx, -149, tipZ + tz],
+          9.5,
+          10,
+          [42, 60, 82]
+        );
+      }
+
+      // 9. Hanging 3D Wind Vane (Right Arm — Gently Oscillating in Wind)
+      addCylinder(faces, [76, -98, 0], [76, -70, 0], 4, 8, [148, 163, 184]);
+      addCylinder(faces, [76, -70, 0], [76, -54, 0], 11, 12, [45, 64, 86]);
+      const vaneAng = Math.sin(t * 0.55) * 0.65 + 0.4;
+      const vx = Math.cos(vaneAng);
+      const vz = Math.sin(vaneAng);
+      // Vane rod
+      addCylinder(
+        faces,
+        [76 - vx * 24, -50, -vz * 24],
+        [76 + vx * 34, -50, vz * 34],
+        2.3,
+        6,
+        [203, 213, 225]
+      );
+      // Counterweight nose bullet
+      addCylinder(
+        faces,
+        [76 - vx * 22, -50, -vz * 22],
+        [76 - vx * 30, -50, -vz * 30],
+        5.5,
+        8,
+        [52, 211, 153],
+        0.25
+      );
+      // Tail fin (vertical 3D blade)
+      const tailA: Vec3 = [76 + vx * 16, -50, vz * 16];
+      const tailB: Vec3 = [76 + vx * 38, -56, vz * 38];
+      const tailC: Vec3 = [76 + vx * 36, -24, vz * 36];
+      const tailD: Vec3 = [76 + vx * 18, -36, vz * 18];
+      faces.push({ pts: [tailA, tailB, tailC, tailD], color: [34, 197, 94], emissive: 0.15 });
+      faces.push({ pts: [tailD, tailC, tailB, tailA], color: [22, 163, 74], emissive: 0.12 });
+
+      // Soft ambient ground shadow ellipse
+      const shadowGrad = ctx.createRadialGradient(w / 2, h * 0.85, 6, w / 2, h * 0.85, 118);
+      shadowGrad.addColorStop(0, "rgba(2, 12, 24, 0.52)");
+      shadowGrad.addColorStop(1, "rgba(2, 12, 24, 0)");
+      ctx.fillStyle = shadowGrad;
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h * 0.85, 118, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Project & Z-sort all 3D faces
+      const fov = 540;
+      const camZ = 420;
+      const scale = Math.min(w, h) / 390;
+      const cx = w / 2;
+      const cy = h * 0.5;
+
+      const projected = faces.map((f) => {
+        const rPts = f.pts.map((p) => rotatePoint(p, st.yaw, st.pitch));
+        let avgZ = 0;
+        for (const rp of rPts) avgZ += rp[2];
+        avgZ /= rPts.length;
+
+        // Compute face normal for 3D directional lighting
+        const a = rPts[0];
+        const b = rPts[1];
+        const c = rPts[2];
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+        const vx2 = c[0] - a[0], vy2 = c[1] - a[1], vz2 = c[2] - a[2];
+        let nx = uy * vz2 - uz * vy2;
+        let ny = uz * vx2 - ux * vz2;
+        let nz = ux * vy2 - uy * vx2;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen;
+        ny /= nLen;
+        nz /= nLen;
+
+        const diff = Math.abs(nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]);
+        const shade = Math.min(1.22, 0.34 + diff * 0.78 + (f.emissive ?? 0));
+
+        const screenPts = rPts.map((rp) => {
+          const persp = (fov / (camZ - rp[2])) * scale;
+          return [cx + rp[0] * persp, cy + rp[1] * persp] as [number, number];
+        });
+
+        return {
+          z: avgZ,
+          screenPts,
+          r: Math.min(255, Math.round(f.color[0] * shade)),
+          g: Math.min(255, Math.round(f.color[1] * shade)),
+          b: Math.min(255, Math.round(f.color[2] * shade)),
+          alpha: f.alpha ?? 1,
+        };
+      });
+
+      projected.sort((a, b) => a.z - b.z);
+
+      for (const pf of projected) {
+        ctx.beginPath();
+        ctx.moveTo(pf.screenPts[0][0], pf.screenPts[0][1]);
+        for (let i = 1; i < pf.screenPts.length; i++) {
+          ctx.lineTo(pf.screenPts[i][0], pf.screenPts[i][1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${pf.r}, ${pf.g}, ${pf.b}, ${pf.alpha})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${Math.min(255, pf.r + 18)}, ${Math.min(255, pf.g + 18)}, ${Math.min(255, pf.b + 18)}, 0.22)`;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+
+      raf = window.requestAnimationFrame(render);
+    };
+
+    raf = window.requestAnimationFrame(render);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
+
+  function onPointerDown(e: PointerEvent<HTMLCanvasElement>) {
+    const st = stateRef.current;
+    st.dragging = true;
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+    st.velYaw = 0;
+    st.velPitch = 0;
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
-  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (dragging && lastPos.current) {
-      const dx = e.clientX - lastPos.current.x;
-      const dy = e.clientY - lastPos.current.y;
-      lastPos.current = { x: e.clientX, y: e.clientY };
-      setRot((prev) => ({
-        rx: Math.max(-24, Math.min(24, prev.rx - dy * 0.35)),
-        ry: Math.max(-50, Math.min(50, prev.ry + dx * 0.45)),
-      }));
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setRot({
-      rx: Math.max(-14, Math.min(14, -ny * 20)),
-      ry: Math.max(-26, Math.min(26, nx * 36)),
-    });
+  function onPointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    const st = stateRef.current;
+    if (!st.dragging) return;
+    const dx = e.clientX - st.lastX;
+    const dy = e.clientY - st.lastY;
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+    st.yaw += dx * 0.012;
+    st.pitch = Math.max(-0.55, Math.min(0.55, st.pitch + dy * 0.01));
+    st.velYaw = dx * 0.008;
+    st.velPitch = dy * 0.006;
   }
 
-  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
-    setDragging(false);
-    lastPos.current = null;
+  function onPointerUp(e: PointerEvent<HTMLCanvasElement>) {
+    stateRef.current.dragging = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -82,201 +396,17 @@ export default function Meteora3DStation() {
     }
   }
 
-  function onPointerLeave() {
-    if (!dragging) setRot({ rx: 5, ry: -12 });
-  }
-
-  const spec = SENSOR_SPECS[active];
-
   return (
-    <div className="m3d-wrap">
-      <div
-        className={`m3d-stage ${dragging ? "is-dragging" : ""}`}
+    <div className="m3d-pure-wrap">
+      <canvas
+        ref={canvasRef}
+        className="m3d-true-canvas"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={onPointerLeave}
-        aria-label="Model 3D Interaktif Stasiun Cuaca METEORA"
-      >
-        <div className="m3d-halo" aria-hidden="true" />
-        <div
-          className={`m3d-rig ${dragging ? "no-idle" : ""}`}
-          style={{
-            transform: `rotateX(${rot.rx}deg) rotateY(${rot.ry}deg)`,
-          }}
-        >
-          <svg
-            viewBox="0 0 380 420"
-            className="m3d-svg"
-            role="img"
-            aria-label="Model 3D Stasiun Cuaca METEORA"
-          >
-            <defs>
-              <linearGradient id="m3dMetal" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#1e293b" />
-                <stop offset="40%" stopColor="#64748b" />
-                <stop offset="75%" stopColor="#1e293b" />
-                <stop offset="100%" stopColor="#0f172a" />
-              </linearGradient>
-              <linearGradient id="m3dShield" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#94a3b8" />
-                <stop offset="42%" stopColor="#ffffff" />
-                <stop offset="100%" stopColor="#cbd5e1" />
-              </linearGradient>
-              <linearGradient id="m3dPcb" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#16a34a" />
-                <stop offset="100%" stopColor="#065f46" />
-              </linearGradient>
-              <radialGradient id="m3dShadow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="rgba(0,0,0,0.52)" />
-                <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-              </radialGradient>
-            </defs>
-
-            {/* Ambient wind streaks behind station */}
-            <g className="m3d-bg-wind" fill="none" stroke="rgba(125,211,252,0.28)" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M24 92 Q70 84 115 92" strokeDasharray="36 26" />
-              <path d="M250 66 Q305 58 356 66" strokeDasharray="40 24" />
-              <path d="M36 226 Q84 218 122 226" strokeDasharray="30 24" />
-            </g>
-
-            {/* Ground shadow */}
-            <ellipse cx="190" cy="394" rx="108" ry="16" fill="url(#m3dShadow)" />
-
-            {/* Tripod Stand */}
-            <g stroke="url(#m3dMetal)" strokeLinecap="round">
-              <line x1="190" y1="286" x2="98" y2="390" strokeWidth="12" />
-              <line x1="190" y1="286" x2="282" y2="390" strokeWidth="12" />
-              <line x1="190" y1="290" x2="190" y2="380" strokeWidth="10" opacity="0.72" />
-              <line x1="190" y1="338" x2="140" y2="345" strokeWidth="5.5" />
-              <line x1="190" y1="338" x2="240" y2="345" strokeWidth="5.5" />
-            </g>
-            <rect x="175" y="276" width="30" height="22" rx="5" fill="#0f172a" stroke="#64748b" strokeWidth="1.4" />
-            <circle cx="98" cy="390" r="7.5" fill="#0f172a" />
-            <circle cx="282" cy="390" r="7.5" fill="#0f172a" />
-            <circle cx="190" cy="380" r="6" fill="#0f172a" />
-
-            {/* Main Vertical Mast */}
-            <rect x="182" y="80" width="16" height="260" rx="6" fill="url(#m3dMetal)" />
-
-            {/* Red & Black Sensor Harness */}
-            <path d="M176 112 L176 208 Q176 220 182 224" fill="none" stroke="#ef4444" strokeWidth="2.6" opacity="0.88" />
-            <path d="M171 112 L171 212 Q171 224 182 228" fill="none" stroke="#0f172a" strokeWidth="2.6" />
-
-            {/* GPS Module (Clickable) */}
-            <g
-              transform="translate(154, 260)"
-              className={`m3d-hotspot ${active === "gps" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("gps"); }}
-              onMouseEnter={() => setActive("gps")}
-            >
-              <rect x="0" y="0" width="28" height="18" rx="4" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.4" />
-              <rect x="4" y="3" width="20" height="5" rx="1.2" fill="#94a3b8" />
-              <circle cx="22" cy="13" r="2.6" fill="#38bdf8" className="m3d-led-blink" />
-            </g>
-
-            {/* Electronics Box ESP32 (Clickable) */}
-            <g
-              transform="translate(170, 176)"
-              className={`m3d-hotspot ${active === "esp32" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("esp32"); }}
-              onMouseEnter={() => setActive("esp32")}
-            >
-              <rect x="0" y="0" width="54" height="74" rx="8" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
-              <rect x="6" y="6" width="42" height="62" rx="5" fill="#1e293b" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
-              <rect x="12" y="12" width="30" height="44" rx="3" fill="url(#m3dPcb)" />
-              <rect x="17" y="17" width="20" height="17" rx="2" fill="#e2e8f0" stroke="#64748b" strokeWidth="0.9" />
-              <circle cx="17" cy="44" r="2.5" fill="#22c55e" className="m3d-led-blink" />
-              <circle cx="25" cy="44" r="2.5" fill="#38bdf8" className="m3d-led-pulse" />
-              <circle cx="33" cy="44" r="2.5" fill="#f59e0b" />
-            </g>
-
-            {/* Horizontal Crossbar */}
-            <rect x="76" y="104" width="228" height="12" rx="5" fill="url(#m3dMetal)" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-
-            {/* SHT31 White Stevenson Shield (Clickable) */}
-            <g
-              transform="translate(82, 74)"
-              className={`m3d-hotspot ${active === "sht31" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("sht31"); }}
-              onMouseEnter={() => setActive("sht31")}
-            >
-              <rect x="3" y="0" width="38" height="6" rx="3" fill="url(#m3dShield)" />
-              <rect x="0" y="7" width="44" height="6" rx="3" fill="url(#m3dShield)" />
-              <rect x="0" y="14" width="44" height="6" rx="3" fill="url(#m3dShield)" />
-              <rect x="3" y="21" width="38" height="6" rx="3" fill="url(#m3dShield)" />
-            </g>
-
-            {/* GUVA-S12SD UV Sensor (Clickable) */}
-            <g
-              transform="translate(134, 92)"
-              className={`m3d-hotspot ${active === "uv" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("uv"); }}
-              onMouseEnter={() => setActive("uv")}
-            >
-              <rect x="0" y="0" width="28" height="12" rx="3" fill="#6d28d9" stroke="#c4b5fd" strokeWidth="1.2" />
-              <circle cx="14" cy="5" r="4" fill="#ddd6fe" className="m3d-uv-glow" />
-            </g>
-
-            {/* 3-Cup Anemometer (Clickable + Spinning) */}
-            <g
-              transform="translate(190, 64)"
-              className={`m3d-hotspot ${active === "anem" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("anem"); }}
-              onMouseEnter={() => setActive("anem")}
-            >
-              <rect x="-8" y="6" width="16" height="16" rx="3" fill="#1e293b" stroke="#64748b" strokeWidth="1.2" />
-              <g className="m3d-anem-spin">
-                <line x1="-42" y1="6" x2="42" y2="6" stroke="#94a3b8" strokeWidth="3.5" />
-                <circle cx="-42" cy="6" r="13" fill="#0f172a" stroke="#64748b" strokeWidth="1.8" />
-                <circle cx="42" cy="6" r="13" fill="#0f172a" stroke="#64748b" strokeWidth="1.8" />
-                <circle cx="0" cy="-14" r="11" fill="#1e293b" stroke="#64748b" strokeWidth="1.6" />
-              </g>
-              <circle cx="0" cy="6" r="6" fill="#38bdf8" opacity="0.9" />
-            </g>
-
-            {/* Hanging Upside-Down Wind Vane (Clickable + Swaying) */}
-            <g
-              transform="translate(278, 114)"
-              className={`m3d-hotspot ${active === "vane" ? "is-active" : ""}`}
-              onClick={(e) => { e.stopPropagation(); setActive("vane"); }}
-              onMouseEnter={() => setActive("vane")}
-            >
-              <rect x="-12" y="-2" width="24" height="9" rx="2.5" fill="#1e293b" />
-              <rect x="-13" y="7" width="26" height="28" rx="6" fill="url(#m3dMetal)" stroke="#64748b" strokeWidth="1.4" />
-              <g className="m3d-vane-sway" style={{ transformOrigin: "0px 38px" }}>
-                <line x1="-22" y1="44" x2="22" y2="44" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" />
-                <rect x="-30" y="38" width="12" height="12" rx="2.5" fill="#0f172a" stroke="#64748b" strokeWidth="1.2" />
-                <path d="M14 42 L32 42 L27 82 Q22 86 14 77 Z" fill="#0f172a" stroke="#64748b" strokeWidth="1.4" />
-              </g>
-            </g>
-          </svg>
-        </div>
-      </div>
-
-      {/* Interactive Sensor Spec Inspector Pill */}
-      <div className="m3d-spec-card">
-        <div className="m3d-spec-pills">
-          {(Object.keys(SENSOR_SPECS) as SensorKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              className={active === key ? "active" : ""}
-              onClick={() => setActive(key)}
-            >
-              {key.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        <div className="m3d-spec-info">
-          <i style={{ background: spec.accent }} />
-          <div>
-            <strong>{spec.name}</strong>
-            <small>{spec.role}</small>
-          </div>
-        </div>
-        <span className="m3d-drag-hint">Geser/tarik model untuk memutar 3D · Klik sensor untuk detail</span>
-      </div>
+        onPointerCancel={onPointerUp}
+        aria-label="Model 3D Interaktif Stasiun Cuaca Portabel METEORA"
+      />
     </div>
   );
 }
