@@ -6026,3 +6026,101 @@ html[data-theme="dark"] .m-live-pill.is-live {
     transition: opacity 0.15s ease;
   }
 }
+
+/* ==========================================================================
+   Silky Multi-Stop Beranda Gradients + Minimal Symmetrical Login + Edge Eye Fix
+   ========================================================================== */
+
+/* Prevent duplicate password reveal eye icon in Edge/Chrome */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+/* Silky long-span eased gradients between dark & light Beranda sections */
+.landing .about-section {
+  background: linear-gradient(
+    180deg,
+    #0d2436 0px,
+    #142e43 32px,
+    #25445b 72px,
+    #45667c 114px,
+    #7795a8 156px,
+    #b2c7d4 198px,
+    #dde8ef 236px,
+    #f2f7fa 274px,
+    #f8fafc 310px,
+    #f8fafc 100%
+  ) !important;
+  padding-top: 290px !important;
+}
+
+.landing .workflow-section {
+  background: linear-gradient(
+    180deg,
+    #f1f6f9 0%,
+    #f8fafc 58%,
+    #edf3f7 68%,
+    #d2dfe8 76%,
+    #9cb4c4 83%,
+    #58778c 89%,
+    #244156 95%,
+    #0b2032 100%
+  ) !important;
+  padding-bottom: 240px !important;
+}
+
+.landing .workflow-heading h2 {
+  color: #0f2537 !important;
+}
+
+/* Minimal Symmetrical Centered Login Card */
+.m-login-minimal {
+  width: min(400px, calc(100% - 24px)) !important;
+  padding: 36px 32px 30px !important;
+  border-radius: 24px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.m-login-brand-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.m-login-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(14, 165, 233, 0.28);
+}
+
+.m-login-ok-ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+
+.m-login-brand-center h2 {
+  margin: 0 !important;
+  font-size: 22px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em;
+  color: #ffffff !important;
+}
+
+.m-login-sub {
+  margin: 0 !important;
+  font-size: 13px !important;
+  color: rgba(203, 213, 225, 0.78) !important;
+}

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -82,39 +81,36 @@ export default function LoginPage() {
         <Link href="/" className="m-splash-back">
           <ArrowLeft size={15} /> Beranda
         </Link>
-        <div className="m-splash-logo-pill">
-          <Image
-            src="/images/meteora-logo.png"
-            alt="Logo METEORA"
-            width={136}
-            height={42}
-            priority
-          />
-        </div>
       </header>
 
       <div className="m-splash-stage">
         <div
-          className={`login-card v3-login-card m-register-card-glass ${
+          className={`login-card v3-login-card m-login-minimal ${
             authSuccess ? "is-success" : ""
           }`}
         >
-          <div className="login-card-icon">
+          {/* Centered Crisp METEORA Emblem + Wordmark (Replaces Lock Icon) */}
+          <div className="m-login-brand-center">
             {authSuccess ? (
-              <CheckCircle2 size={24} />
+              <div className="m-login-ok-ring">
+                <CheckCircle2 size={30} />
+              </div>
             ) : (
-              <LockKeyhole size={23} />
+              <img
+                src="/icon.svg"
+                alt="Logo METEORA"
+                width={54}
+                height={54}
+                className="m-login-emblem"
+              />
             )}
+            <h2>{authSuccess ? "Membuka Dashboard…" : "METEORA"}</h2>
+            <p className="m-login-sub">
+              {authSuccess
+                ? "Sesi terverifikasi."
+                : "Masuk ke dashboard pemantauan cuaca"}
+            </p>
           </div>
-          <span className="login-eyebrow">
-            {authSuccess ? "AUTENTIKASI BERHASIL" : "AKSES PLATFORM"}
-          </span>
-          <h2>{authSuccess ? "Membuka Dashboard…" : "Masuk ke METEORA"}</h2>
-          <p>
-            {authSuccess
-              ? "Sesi Supabase terverifikasi. Mengalihkan ke ruang pemantauan."
-              : "Masuk sebagai admin atau operator menggunakan username dan kata sandi."}
-          </p>
 
           <form onSubmit={submit} noValidate>
             <label htmlFor="username">Username</label>
@@ -175,19 +171,15 @@ export default function LoginPage() {
                 {authSuccess
                   ? "Berhasil masuk"
                   : loading
-                  ? "Memverifikasi sesi Supabase…"
-                  : "Masuk ke Dashboard"}
+                  ? "Memverifikasi…"
+                  : "Masuk"}
               </span>
               <span>→</span>
             </button>
           </form>
 
           <div className="signup-prompt">
-            Belum punya akun? <Link href="/register">Daftar sekarang</Link>
-          </div>
-          <div className="login-disclaimer">
-            Autentikasi dikelola penuh oleh Supabase Authentication. Akses
-            dashboard dilindungi verifikasi sesi aktif.
+            Belum punya akun? <Link href="/register">Daftar</Link>
           </div>
         </div>
       </div>

@@ -214,107 +214,119 @@ export default function WeatherMap({
             zoomActionRef={zoomActionRef}
           />
 
-          {/* Live ESP32 METEORA Station Marker */}
-          <CircleMarker
-            center={[gpsPosition.latitude, gpsPosition.longitude]}
-            radius={15}
-            pathOptions={{
-              color: "transparent",
-              fillColor: online ? "#38bdf8" : "#94a3b8",
-              fillOpacity: 0.25,
-            }}
-          />
-          <CircleMarker
-            center={[gpsPosition.latitude, gpsPosition.longitude]}
-            radius={7}
-            pathOptions={{
-              color: "#ffffff",
-              weight: 2.5,
-              fillColor: online ? "#0ea5e9" : "#64748b",
-              fillOpacity: 1,
-            }}
-          >
-            <LeafletTooltip
-              permanent
-              direction="top"
-              offset={[0, -12]}
-              className="ze-station-badge"
-            >
-              <span>{geoPlace ? geoPlace.shortName.split(",")[0] : "METEORA"}</span>
-              <b>{isFiniteNumber(latestTemp) ? `${latestTemp.toFixed(1)}°C` : online ? "LIVE" : "OFF"}</b>
-            </LeafletTooltip>
-            <Popup>
-              <div className="weather-popup">
-                <b>{geoPlace ? geoPlace.shortName : deviceId}</b>
-                <span
-                  style={{
-                    color: online ? "#0284c7" : "#64748b",
-                    fontWeight: 700,
-                  }}
+          {/* Live ESP32 METEORA Station Marker — hidden when device is Offline */}
+          {online && (
+            <>
+              <CircleMarker
+                center={[gpsPosition.latitude, gpsPosition.longitude]}
+                radius={15}
+                pathOptions={{
+                  color: "transparent",
+                  fillColor: "#38bdf8",
+                  fillOpacity: 0.25,
+                }}
+              />
+              <CircleMarker
+                center={[gpsPosition.latitude, gpsPosition.longitude]}
+                radius={7}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 2.5,
+                  fillColor: "#0ea5e9",
+                  fillOpacity: 1,
+                }}
+              >
+                <LeafletTooltip
+                  permanent
+                  direction="top"
+                  offset={[0, -12]}
+                  className="ze-station-badge"
                 >
-                  {deviceId} · {online ? "Online" : "Offline"}
-                </span>
-                <div className="popup-grid">
-                  <span>
-                    Suhu
-                    <strong>
-                      {isFiniteNumber(latestTemp)
-                        ? `${latestTemp.toFixed(1)} °C`
-                        : "—"}
-                    </strong>
-                  </span>
-                  <span>
-                    Kelembapan
-                    <strong>
-                      {isFiniteNumber(latestHum)
-                        ? `${latestHum.toFixed(1)} %`
-                        : "—"}
-                    </strong>
-                  </span>
-                  <span>
-                    Angin
-                    <strong>
-                      {isFiniteNumber(latestWindMs)
-                        ? `${latestWindMs.toFixed(2)} m/s`
-                        : "—"}
-                    </strong>
-                  </span>
-                  <span>
-                    Arah
-                    <strong>
-                      {compass
-                        ? `${compass.normalizedDegrees.toFixed(0)}° ${compass.code}`
-                        : "—"}
-                    </strong>
-                  </span>
-                </div>
-                <small>
-                  GPS: {gpsPosition.latitude.toFixed(5)},{" "}
-                  {gpsPosition.longitude.toFixed(5)}
-                </small>
-              </div>
-            </Popup>
-          </CircleMarker>
+                  <span>{geoPlace ? geoPlace.shortName.split(",")[0] : "METEORA"}</span>
+                  <b>{isFiniteNumber(latestTemp) ? `${latestTemp.toFixed(1)}°C` : "LIVE"}</b>
+                </LeafletTooltip>
+                <Popup>
+                  <div className="weather-popup">
+                    <b>{geoPlace ? geoPlace.shortName : deviceId}</b>
+                    <span
+                      style={{
+                        color: "#0284c7",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {deviceId} · Online
+                    </span>
+                    <div className="popup-grid">
+                      <span>
+                        Suhu
+                        <strong>
+                          {isFiniteNumber(latestTemp)
+                            ? `${latestTemp.toFixed(1)} °C`
+                            : "—"}
+                        </strong>
+                      </span>
+                      <span>
+                        Kelembapan
+                        <strong>
+                          {isFiniteNumber(latestHum)
+                            ? `${latestHum.toFixed(1)} %`
+                            : "—"}
+                        </strong>
+                      </span>
+                      <span>
+                        Angin
+                        <strong>
+                          {isFiniteNumber(latestWindMs)
+                            ? `${latestWindMs.toFixed(2)} m/s`
+                            : "—"}
+                        </strong>
+                      </span>
+                      <span>
+                        Arah
+                        <strong>
+                          {compass
+                            ? `${compass.normalizedDegrees.toFixed(0)}° ${compass.code}`
+                            : "—"}
+                        </strong>
+                      </span>
+                    </div>
+                    <small>
+                      GPS: {gpsPosition.latitude.toFixed(5)},{" "}
+                      {gpsPosition.longitude.toFixed(5)}
+                    </small>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            </>
+          )}
         </MapContainer>
       </div>
 
       <div className="m-gps-footer">
         <div>
           <span>Lokasi</span>
-          <strong title={geoPlace?.fullName || ""}>
-            {geoPlace ? geoPlace.shortName : "Memuat nama lokasi…"}
+          <strong title={online && geoPlace ? geoPlace.fullName : ""}>
+            {!online
+              ? "Perangkat Offline"
+              : geoPlace
+              ? geoPlace.shortName
+              : "Memuat nama lokasi…"}
           </strong>
         </div>
         <div>
           <span>Koordinat</span>
           <strong>
-            {gpsPosition.latitude.toFixed(5)}, {gpsPosition.longitude.toFixed(5)}
+            {online
+              ? `${gpsPosition.latitude.toFixed(5)}, ${gpsPosition.longitude.toFixed(5)}`
+              : "—"}
           </strong>
         </div>
         <div>
           <span>Satelit</span>
           <strong>
-            {gpsPosition.satellites !== null ? gpsPosition.satellites : "—"}
+            {online && gpsPosition.satellites !== null
+              ? gpsPosition.satellites
+              : "0"}
           </strong>
         </div>
       </div>
