@@ -434,7 +434,7 @@ export async function POST(req: NextRequest) {
     }
 
     const record = Array.isArray(result) ? result[0] : result;
-    const wifiCmd = await consumePendingWifiCommand(deviceId);
+    const wifiCmd = await consumePendingWifiCommand(rawDeviceId);
     if (skippedColumns.length > 0) {
       return NextResponse.json(
         {
