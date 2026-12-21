@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
-import { consumePendingWifiCommand } from "@/lib/device/wifi-command-store";
+import {
+  consumePendingWifiCommand,
+  getWifiCommand,
+} from "@/lib/device/wifi-command-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -308,6 +311,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Format device_id tidak valid (2-48 karakter alfanumerik, _, -)." },
       { status: 400 }
+    );
+  }
+
+  // If Admin explicitly set device to Disconnect (wifi_off), pause live telemetry ingestion
+  // so dashboard stays in Disconnect mode (sensors off, battery preserved) until Admin clicks Connect.
+  const activeWifiCmd = await getWifiCommand(rawDeviceId);
+  if (activeWifiCmd?.action === "wifi_off") {
+    return NextResponse.json(
+      {
+        ok: true,
+        paused: true,
+        wifi_cmd: {
+          id: activeWifiCmd.id,
+          action: "wifi_off",
+        },
+      },
+      { status: 200 }
     );
   }
 
