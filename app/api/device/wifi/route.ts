@@ -6,6 +6,7 @@ import {
   sanitizeDeviceId,
 } from "@/lib/supabase/server-rest";
 import {
+  consumePendingWifiCommand,
   getWifiCommand,
   PRESET_WIFI_SSIDS,
   saveWifiCommand,
@@ -59,14 +60,30 @@ async function authenticateCaller(req: NextRequest): Promise<
 }
 
 export async function GET(req: NextRequest) {
+  const deviceId = sanitizeDeviceId(
+    new URL(req.url).searchParams.get("deviceId") || "Meteora_1"
+  );
+
+  // Fast device polling path (ESP32 in Eco-Standby Disconnect mode checks every 4s)
+  const expectedDeviceToken = process.env.DEVICE_API_TOKEN?.trim();
+  const incomingDeviceToken = req.headers.get("x-device-token")?.trim();
+  if (expectedDeviceToken && incomingDeviceToken === expectedDeviceToken) {
+    const pending = await consumePendingWifiCommand(deviceId);
+    if (pending) {
+      return NextResponse.json({ ok: true, wifi_cmd: pending });
+    }
+    const latest = await getWifiCommand(deviceId);
+    return NextResponse.json({
+      ok: true,
+      wifi_cmd: latest?.action === "wifi_off" ? { id: latest.id, action: "wifi_off" } : null,
+    });
+  }
+
   const auth = await authenticateCaller(req);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const deviceId = sanitizeDeviceId(
-    new URL(req.url).searchParams.get("deviceId") || "Meteora_1"
-  );
   const cmd = await getWifiCommand(deviceId);
 
   return NextResponse.json({
