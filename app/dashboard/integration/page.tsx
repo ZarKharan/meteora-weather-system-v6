@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   Cable,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   Terminal,
 } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
+import { createBrowserSupabase } from "@/lib/supabase/client";
+import { isAdminAccount } from "@/lib/auth/roles";
 import { useTelemetry } from "@/lib/telemetry/useTelemetry";
 
 const ENDPOINT = "/api/device/telemetry";
@@ -26,6 +29,50 @@ export default function IntegrationPage() {
   const [copied, setCopied] = useState("");
   const [token, setToken] = useState("YOUR_DEVICE_API_TOKEN");
   const [deviceId, setDeviceId] = useState(settings.deviceId || "meteora-esp32-01");
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    createBrowserSupabase()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!alive || !data.user) return;
+        const uname =
+          typeof data.user.user_metadata?.username === "string"
+            ? data.user.user_metadata.username
+            : "";
+        setIsAdmin(isAdminAccount({ username: uname, email: data.user.email }));
+        setRoleChecked(true);
+      })
+      .catch(() => {
+        if (alive) setRoleChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (roleChecked && !isAdmin) {
+    return (
+      <DashboardShell
+        title="Integrasi ESP32"
+        subtitle="Halaman konfigurasi endpoint & token perangkat hanya tersedia untuk Administrator."
+        deviceStatus={deviceStatus}
+      >
+        <section className="m-panel" style={{ padding: 28, textAlign: "center" }}>
+          <ShieldCheck size={32} style={{ margin: "0 auto 12px", opacity: 0.7 }} />
+          <h3 style={{ margin: "0 0 8px" }}>Akses Khusus Administrator</h3>
+          <p style={{ margin: "0 0 18px", opacity: 0.78 }}>
+            Konfigurasi API & integrasi perangkat keras dibatasi khusus untuk Administrator METEORA.
+          </p>
+          <Link href="/dashboard" className="m-btn m-btn-primary">
+            Kembali ke Dashboard
+          </Link>
+        </section>
+      </DashboardShell>
+    );
+  }
 
   const sampleDataPayload = {
     device_id: deviceId,

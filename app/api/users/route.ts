@@ -4,6 +4,7 @@ import {
   getSupabaseServerEnv,
   verifyUserSession,
 } from "@/lib/supabase/server-rest";
+import { resolveUserRole, type UserRole } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ interface DirectoryUser {
   name: string;
   username: string;
   email: string;
-  role: "Admin" | "Staf";
+  role: UserRole;
   verified: boolean;
   createdAt: string | null;
   lastSignInAt: string | null;
@@ -64,17 +65,14 @@ export async function GET(req: NextRequest) {
     const seen = new Set<string>();
     const authUsers = authListRes.data?.users ?? [];
 
-    // Sort oldest first so earliest registered account defaults to Admin if no explicit role is set
     const sortedAuth = [...authUsers].sort((a, b) =>
       (a.created_at || "").localeCompare(b.created_at || "")
     );
 
-    sortedAuth.forEach((u, idx) => {
+    sortedAuth.forEach((u) => {
       seen.add(u.id);
       const prof = profileMap.get(u.id);
       const meta = (u.user_metadata || {}) as Record<string, unknown>;
-      const metaRole = meta.role === "Admin" || meta.role === "Staf" ? meta.role : null;
-      const role: "Admin" | "Staf" = metaRole ?? (idx === 0 ? "Admin" : "Staf");
       const email = prof?.email || u.email || "";
       const username =
         prof?.username ||
@@ -92,22 +90,22 @@ export async function GET(req: NextRequest) {
         name,
         username,
         email,
-        role,
+        role: resolveUserRole({ username, email }),
         verified: Boolean(u.email_confirmed_at),
         createdAt: u.created_at || prof?.created_at || null,
         lastSignInAt: u.last_sign_in_at || null,
       });
     });
 
-    // Include any profile rows not returned by auth list (fallback safety)
     profileMap.forEach((prof, id) => {
       if (seen.has(id)) return;
+      const username = prof.username || prof.email.split("@")[0] || "";
       users.push({
         id,
-        name: prof.full_name || prof.username || prof.email.split("@")[0] || "Operator",
-        username: prof.username || prof.email.split("@")[0] || "",
+        name: prof.full_name || username || "Operator",
+        username,
         email: prof.email,
-        role: "Staf",
+        role: resolveUserRole({ username, email: prof.email }),
         verified: true,
         createdAt: prof.created_at,
         lastSignInAt: null,
@@ -120,57 +118,5 @@ export async function GET(req: NextRequest) {
       { error: "Gagal memuat daftar pengguna dari Supabase." },
       { status: 500 }
     );
-  }
-}
-
-export async function PATCH(req: NextRequest) {
-  const session = await verifyUserSession(req);
-  if (!session.ok) {
-    return NextResponse.json({ error: session.error }, { status: session.status });
-  }
-
-  const { base, serviceKey } = getSupabaseServerEnv();
-  if (!base || !serviceKey) {
-    return NextResponse.json(
-      { error: "Konfigurasi Supabase server belum lengkap." },
-      { status: 500 }
-    );
-  }
-
-  let body: { userId?: string; role?: string };
-  try {
-    body = (await req.json()) as { userId?: string; role?: string };
-  } catch {
-    return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });
-  }
-
-  const userId = typeof body.userId === "string" ? body.userId.trim() : "";
-  const role = body.role === "Admin" || body.role === "Staf" ? body.role : null;
-  if (!userId || !role) {
-    return NextResponse.json({ error: "userId atau role tidak valid." }, { status: 400 });
-  }
-
-  const admin = createClient(base, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  try {
-    const { data: existing, error: fetchErr } = await admin.auth.admin.getUserById(userId);
-    if (fetchErr || !existing?.user) {
-      return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
-    }
-    const mergedMeta = {
-      ...(existing.user.user_metadata || {}),
-      role,
-    };
-    const { error: updateErr } = await admin.auth.admin.updateUserById(userId, {
-      user_metadata: mergedMeta,
-    });
-    if (updateErr) {
-      return NextResponse.json({ error: "Gagal memperbarui role pengguna." }, { status: 500 });
-    }
-    return NextResponse.json({ ok: true, userId, role });
-  } catch {
-    return NextResponse.json({ error: "Gagal memperbarui role pengguna." }, { status: 500 });
   }
 }

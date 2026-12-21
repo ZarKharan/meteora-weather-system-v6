@@ -11,13 +11,14 @@ import {
 } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import type { UserRole } from "@/lib/auth/roles";
 
 type DirectoryUser = {
   id: string;
   name: string;
   username: string;
   email: string;
-  role: "Admin" | "Staf";
+  role: UserRole;
   verified: boolean;
   createdAt: string | null;
   lastSignInAt: string | null;
@@ -40,8 +41,6 @@ export default function UsersPage() {
   const [accessToken, setAccessToken] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const fetchUsers = useCallback(async (token: string) => {
@@ -105,49 +104,16 @@ export default function UsersPage() {
     [users, query]
   );
 
-  async function toggleRole(user: DirectoryUser) {
-    if (!accessToken || updatingId) return;
-    const nextRole: "Admin" | "Staf" = user.role === "Admin" ? "Staf" : "Admin";
-    setUpdatingId(user.id);
-    setNotice("");
-    setError("");
-    try {
-      const res = await fetch("/api/users", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ userId: user.id, role: nextRole }),
-      });
-      const json = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal memperbarui role.");
-      }
-      setUsers((prev) =>
-        prev.map((x) => (x.id === user.id ? { ...x, role: nextRole } : x))
-      );
-      setNotice(`Role ${user.name} diperbarui menjadi ${nextRole}.`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal memperbarui role pengguna."
-      );
-    } finally {
-      setUpdatingId(null);
-    }
-  }
-
   return (
     <DashboardShell
-      title="Kelola Pengguna & Operator"
-      subtitle="Daftar akun terdaftar langsung dari Supabase Authentication (sinkron di semua perangkat)."
+      title="Daftar Pengguna & Operator"
+      subtitle="Akun terdaftar langsung dari Supabase Authentication (hak akses dikelola oleh Administrator)."
       actions={
         <button
           type="button"
           className="m-btn m-btn-primary"
           disabled={loading || !accessToken}
           onClick={() => {
-            setNotice("");
             if (accessToken) void fetchUsers(accessToken);
           }}
         >
@@ -198,7 +164,6 @@ export default function UsersPage() {
           <span className="m-badge neutral">Supabase Live</span>
         </div>
 
-        {notice && <div className="users-notice">{notice}</div>}
         {error && (
           <div className="login-error" role="alert" style={{ margin: "0 18px 14px" }}>
             {error}
@@ -242,21 +207,14 @@ export default function UsersPage() {
                     <td>{u.username ? `@${u.username}` : "—"}</td>
                     <td>{u.email}</td>
                     <td>
-                      <button
-                        type="button"
-                        className={`role-pill ${u.role.toLowerCase()}`}
-                        style={{ border: "none", cursor: "pointer" }}
-                        disabled={updatingId === u.id}
-                        title="Klik untuk ubah role Admin / Staf"
-                        onClick={() => void toggleRole(u)}
-                      >
+                      <span className={`role-pill ${u.role.toLowerCase()}`}>
                         {u.role === "Admin" ? (
                           <ShieldCheck size={12} />
                         ) : (
                           <UserRound size={12} />
                         )}{" "}
-                        {updatingId === u.id ? "Menyimpan…" : u.role}
-                      </button>
+                        {u.role}
+                      </span>
                     </td>
                     <td>
                       <span

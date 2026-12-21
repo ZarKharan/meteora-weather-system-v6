@@ -30,6 +30,7 @@ import FloatingAIAssistant, {
   dispatchOpenFloatingAi,
 } from "@/components/FloatingAIAssistant";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import { isAdminAccount } from "@/lib/auth/roles";
 import type { DeviceStatusInfo } from "@/lib/telemetry/types";
 import { DEFAULT_DEVICE_ID } from "@/lib/telemetry/constants";
 
@@ -55,6 +56,7 @@ export default function DashboardShell({
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const [orbState, setOrbState] = useState<{
     visible: boolean;
     label: string;
@@ -68,6 +70,26 @@ export default function DashboardShell({
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
   }, [pathname]);
+
+  useEffect(() => {
+    let alive = true;
+    createBrowserSupabase()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!alive || !data.user) return;
+        const username =
+          typeof data.user.user_metadata?.username === "string"
+            ? data.user.user_metadata.username
+            : "";
+        setIsAdmin(isAdminAccount({ username, email: data.user.email }));
+      })
+      .catch(() => {
+        // default false
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   function moveOrb(label: string, el: HTMLElement) {
     if (!collapsed || (typeof window !== "undefined" && window.innerWidth <= 820)) return;
@@ -279,15 +301,17 @@ export default function DashboardShell({
             <Cpu size={17} />
             <span>Perangkat & Sensor</span>
           </button>
-          <button
-            type="button"
-            className={`m-nav-link m-rail-btn ${pathname === "/dashboard/integration" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Integrasi ESP32", e.currentTarget)}
-            onClick={() => navigateTo("/dashboard/integration")}
-          >
-            <Cable size={17} />
-            <span>Integrasi ESP32</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className={`m-nav-link m-rail-btn ${pathname === "/dashboard/integration" ? "active" : ""}`}
+              onMouseEnter={(e) => moveOrb("Integrasi ESP32", e.currentTarget)}
+              onClick={() => navigateTo("/dashboard/integration")}
+            >
+              <Cable size={17} />
+              <span>Integrasi ESP32</span>
+            </button>
+          )}
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/team" ? "active" : ""}`}
@@ -306,15 +330,17 @@ export default function DashboardShell({
             <Users size={17} />
             <span>Pengguna</span>
           </button>
-          <button
-            type="button"
-            className={`m-nav-link m-rail-btn ${pathname === "/dashboard/settings" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Pengaturan", e.currentTarget)}
-            onClick={() => navigateTo("/dashboard/settings")}
-          >
-            <Settings size={17} />
-            <span>Pengaturan</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className={`m-nav-link m-rail-btn ${pathname === "/dashboard/settings" ? "active" : ""}`}
+              onMouseEnter={(e) => moveOrb("Pengaturan", e.currentTarget)}
+              onClick={() => navigateTo("/dashboard/settings")}
+            >
+              <Settings size={17} />
+              <span>Pengaturan</span>
+            </button>
+          )}
           <button
             type="button"
             className="m-nav-link m-rail-btn"

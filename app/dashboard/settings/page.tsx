@@ -9,8 +9,10 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
+import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import { isAdminAccount } from "@/lib/auth/roles";
 import {
   DEFAULT_SETTINGS,
   REFRESH_INTERVAL_OPTIONS,
@@ -24,6 +26,8 @@ import {
 export default function SettingsPage() {
   const [displayName, setDisplayName] = useState("Pengguna METEORA");
   const [email, setEmail] = useState("");
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [form, setForm] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
 
@@ -37,6 +41,12 @@ export default function SettingsPage() {
           window.location.replace("/login");
           return;
         }
+        const uname =
+          typeof data.user.user_metadata?.username === "string"
+            ? data.user.user_metadata.username
+            : "";
+        setIsAdmin(isAdminAccount({ username: uname, email: data.user.email }));
+        setRoleChecked(true);
         setEmail(data.user.email || "");
         setDisplayName(
           String(
@@ -56,6 +66,26 @@ export default function SettingsPage() {
       alive = false;
     };
   }, []);
+
+  if (roleChecked && !isAdmin) {
+    return (
+      <DashboardShell
+        title="Pengaturan"
+        subtitle="Halaman ini hanya tersedia untuk Administrator METEORA."
+      >
+        <section className="m-panel" style={{ padding: 28, textAlign: "center" }}>
+          <ShieldCheck size={32} style={{ margin: "0 auto 12px", opacity: 0.7 }} />
+          <h3 style={{ margin: "0 0 8px" }}>Akses Khusus Administrator</h3>
+          <p style={{ margin: "0 0 18px", opacity: 0.78 }}>
+            Akun Staf dapat mengakses seluruh halaman monitoring, grafik, peta, dan laporan.
+          </p>
+          <Link href="/dashboard" className="m-btn m-btn-primary">
+            Kembali ke Dashboard
+          </Link>
+        </section>
+      </DashboardShell>
+    );
+  }
 
   function handleSave() {
     const clean: DashboardSettings = {
