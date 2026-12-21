@@ -7,7 +7,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export interface DirectoryUser {
+interface DirectoryUser {
   id: string;
   name: string;
   username: string;
