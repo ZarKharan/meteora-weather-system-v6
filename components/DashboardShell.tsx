@@ -423,16 +423,28 @@ export default function DashboardShell({
                   isAdmin={isAdmin}
                 />
                 <BatteryTopbarPill
-                  online={online}
+                  online={online || Boolean(deviceStatus.wifiDisconnected)}
                   batteryAvailable={deviceStatus.batteryAvailable}
                   voltage={deviceStatus.batteryVoltage}
                 />
                 <span
-                  className={`m-live-pill ${online ? "is-live" : "is-offline"}`}
+                  className={`m-live-pill ${
+                    online
+                      ? "is-live"
+                      : deviceStatus.wifiDisconnected
+                      ? "is-disconnected"
+                      : "is-offline"
+                  }`}
                   title="Sinkronisasi otomatis Supabase Realtime"
                 >
                   <i className="m-live-pill-dot" />
-                  <span>{online ? "Live" : "Offline"}</span>
+                  <span>
+                    {online
+                      ? "Live"
+                      : deviceStatus.wifiDisconnected
+                      ? "Disconnect"
+                      : "Offline"}
+                  </span>
                 </span>
               </>
             )}

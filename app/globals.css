@@ -7031,3 +7031,36 @@ html:not([data-theme="dark"]) .m-wifi-off-btn {
   line-height: 1.25;
   margin: 0;
 }
+
+/* Wi-Fi Switching (Red while connecting -> Green when connected) & Disconnect Pill */
+.m-wifi-pill.is-switching {
+  border-color: rgba(248, 113, 113, 0.55) !important;
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #fca5a5 !important;
+}
+
+.m-wifi-net-row.is-connecting {
+  border-color: rgba(248, 113, 113, 0.55) !important;
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #fecaca !important;
+}
+
+.m-wifi-connecting-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #f87171;
+}
+
+.m-live-pill.is-disconnected {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #fca5a5 !important;
+}
+
+.m-live-pill.is-disconnected .m-live-pill-dot {
+  background: #f87171 !important;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.65) !important;
+}

@@ -206,18 +206,25 @@ export default function WifiControlPopover({
 
   const isWifiOn =
     optimisticState?.mode === "offline" ? false : online && wifiConnected;
-  const displaySsid =
+  const isSwitching =
+    optimisticState?.mode === "switching" ||
+    (cmdStatus?.status === "pending" &&
+      (cmdStatus.action === "connect" || cmdStatus.action === "connect_preset"));
+  const switchingSsid =
     optimisticState?.mode === "switching"
-      ? `${optimisticState.ssid}…`
-      : wifiSsid || "Wi-Fi";
+      ? optimisticState.ssid
+      : cmdStatus?.status === "pending" && cmdStatus.ssid
+      ? cmdStatus.ssid
+      : null;
+  const displaySsid = switchingSsid ? `${switchingSsid}…` : wifiSsid || "Wi-Fi";
 
   return (
     <div className="m-wifi-control-wrap" ref={wrapRef}>
       <button
         type="button"
-        className={`m-wifi-pill m-wifi-trigger ${isWifiOn ? "is-on" : "is-off"} ${
-          open ? "is-open" : ""
-        }`}
+        className={`m-wifi-pill m-wifi-trigger ${
+          isSwitching ? "is-switching" : isWifiOn ? "is-on" : "is-off"
+        } ${open ? "is-open" : ""}`}
         onClick={() => {
           setFeedback(null);
           setOpen((v) => !v);
@@ -276,11 +283,23 @@ export default function WifiControlPopover({
                   const isCurrent =
                     isWifiOn &&
                     wifiSsid?.toLowerCase() === ssid.toLowerCase();
+                  const isPendingTarget =
+                    !isCurrent &&
+                    Boolean(
+                      switchingSsid &&
+                        switchingSsid.toLowerCase() === ssid.toLowerCase()
+                    );
                   return (
                     <button
                       key={ssid}
                       type="button"
-                      className={`m-wifi-net-row ${isCurrent ? "is-current" : ""}`}
+                      className={`m-wifi-net-row ${
+                        isCurrent
+                          ? "is-current"
+                          : isPendingTarget
+                          ? "is-connecting"
+                          : ""
+                      }`}
                       disabled={busy}
                       onClick={() =>
                         void sendCommand({ action: "connect_preset", ssid })
@@ -293,6 +312,10 @@ export default function WifiControlPopover({
                       {isCurrent ? (
                         <span className="m-wifi-connected-tag">
                           <Check size={12} /> Connected
+                        </span>
+                      ) : isPendingTarget ? (
+                        <span className="m-wifi-connecting-tag">
+                          <LoaderCircle size={12} className="spin" /> Connecting…
                         </span>
                       ) : (
                         <span className="m-wifi-connect-hint">Connect</span>

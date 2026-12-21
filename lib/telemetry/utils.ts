@@ -156,6 +156,12 @@ export function computeDeviceStatus(
   const eventAgeSec = computeAgeSeconds(lastEventAt, nowMs);
 
   const hasAnyTelemetry = Boolean(latestEvent || latestData || latestHeartbeat);
+  const wifiDisconnected = Boolean(
+    latestEvent &&
+      latestEvent.event_type === "heartbeat" &&
+      latestEvent.wifi_connected === false &&
+      latestEvent.device_on === false
+  );
   const online =
     hasAnyTelemetry &&
     eventAgeSec !== null &&
@@ -186,6 +192,7 @@ export function computeDeviceStatus(
     deviceId: deviceId || DEFAULT_DEVICE_ID,
     hasAnyTelemetry,
     online,
+    wifiDisconnected,
     wifiConnected,
     wifiSsid,
     wifiRssi,

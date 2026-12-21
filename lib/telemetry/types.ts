@@ -77,6 +77,7 @@ export interface DeviceStatusInfo {
   deviceId: string;
   hasAnyTelemetry: boolean;
   online: boolean;
+  wifiDisconnected?: boolean;
   wifiConnected: boolean;
   wifiSsid: string | null;
   wifiRssi: number | null;
