@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BookOpen,
-  Bot,
   Cable,
   ChartNoAxesCombined,
   CloudSunRain,
@@ -18,6 +17,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
   Settings,
   Users,
   X,
@@ -269,19 +269,6 @@ export default function DashboardShell({
           </button>
           <button
             type="button"
-            className="m-nav-link m-rail-btn m-nav-action-btn"
-            onMouseEnter={(e) => moveOrb("Gemini Live Chat", e.currentTarget)}
-            onClick={() => {
-              setMobileOpen(false);
-              hideOrb();
-              dispatchOpenFloatingAi("gemini");
-            }}
-          >
-            <Bot size={17} />
-            <span>Gemini Live Chat</span>
-          </button>
-          <button
-            type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/reports" ? "active" : ""}`}
             onMouseEnter={(e) => moveOrb("Reports", e.currentTarget)}
             onClick={() => navigateTo("/dashboard/reports")}
@@ -291,6 +278,15 @@ export default function DashboardShell({
           </button>
 
           <span className="m-nav-group">PERANGKAT & TIM</span>
+          <button
+            type="button"
+            className={`m-nav-link m-rail-btn ${pathname === "/dashboard/devices" ? "active" : ""}`}
+            onMouseEnter={(e) => moveOrb("Daftar Perangkat", e.currentTarget)}
+            onClick={() => navigateTo("/dashboard/devices")}
+          >
+            <Radio size={17} />
+            <span>Daftar Perangkat</span>
+          </button>
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/equipment" ? "active" : ""}`}

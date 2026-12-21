@@ -20,41 +20,83 @@ import {
   safeMean,
 } from "@/lib/telemetry/utils";
 
-function defaultDateRange(daysBack: number) {
+function toLocalDateTimeInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function defaultRangeHours(hoursBack: number) {
   const end = new Date();
-  const start = new Date(end.getTime() - daysBack * 86_400_000);
+  const start = new Date(end.getTime() - hoursBack * 3_600_000);
   return {
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10),
+    start: toLocalDateTimeInput(start),
+    end: toLocalDateTimeInput(end),
   };
 }
 
+function formatRangeLabel(val: string): string {
+  if (!val) return "—";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return val;
+  return d.toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function ReportsPage() {
-  const initial = useMemo(() => defaultDateRange(7), []);
+  const initial = useMemo(() => defaultRangeHours(24), []);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
 
-  const fromIso = start ? new Date(`${start}T00:00:00`).toISOString() : undefined;
-  const toIso = end ? new Date(`${end}T23:59:59.999`).toISOString() : undefined;
+  const fromIso = useMemo(() => {
+    if (!start) return undefined;
+    const d = new Date(start);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+  }, [start]);
+
+  const toIso = useMemo(() => {
+    if (!end) return undefined;
+    const d = new Date(end);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+  }, [end]);
 
   const {
     loading,
     refreshing,
     error,
-    rows,
+    rows: rawRows,
     deviceStatus,
     refresh,
   } = useTelemetry({
     range: "custom",
     fromIso,
     toIso,
-    limit: 1000,
+    limit: 2000,
     autoRefresh: false,
     redirectOnUnauth: true,
   });
 
-  function applyQuickDays(days: number) {
-    const next = defaultDateRange(days);
+  // Strict client-side guard so rows always match the exact selected date-time window
+  const rows = useMemo(() => {
+    const fromMs = fromIso ? new Date(fromIso).getTime() : null;
+    const toMs = toIso ? new Date(toIso).getTime() : null;
+    return rawRows.filter((r) => {
+      const ts = new Date(r.created_at).getTime();
+      if (!Number.isFinite(ts)) return false;
+      if (fromMs !== null && ts < fromMs) return false;
+      if (toMs !== null && ts > toMs) return false;
+      return true;
+    });
+  }, [rawRows, fromIso, toIso]);
+
+  function applyQuickHours(hours: number) {
+    const next = defaultRangeHours(hours);
     setStart(next.start);
     setEnd(next.end);
   }
@@ -202,31 +244,37 @@ export default function ReportsPage() {
         </div>
 
         <div className="m-quick-days">
-          {[1, 7, 14, 30].map((d) => (
+          {[
+            { label: "1 Jam", hours: 1 },
+            { label: "6 Jam", hours: 6 },
+            { label: "24 Jam", hours: 24 },
+            { label: "7 Hari", hours: 24 * 7 },
+            { label: "30 Hari", hours: 24 * 30 },
+          ].map((preset) => (
             <button
-              key={d}
+              key={preset.label}
               type="button"
               className="m-btn m-btn-secondary"
-              onClick={() => applyQuickDays(d)}
+              onClick={() => applyQuickHours(preset.hours)}
             >
-              {d} Hari Terakhir
+              {preset.label}
             </button>
           ))}
         </div>
 
         <div className="report-filter-grid">
           <label>
-            Tanggal mulai
+            Waktu mulai (Tanggal &amp; Jam)
             <input
-              type="date"
+              type="datetime-local"
               value={start}
               onChange={(e) => setStart(e.target.value)}
             />
           </label>
           <label>
-            Tanggal akhir
+            Waktu akhir (Tanggal &amp; Jam)
             <input
-              type="date"
+              type="datetime-local"
               value={end}
               onChange={(e) => setEnd(e.target.value)}
             />
@@ -300,7 +348,7 @@ export default function ReportsPage() {
           <div>
             <h2>Ringkasan Laporan · {deviceStatus.deviceId}</h2>
             <p>
-              Periode {start || "—"} s.d. {end || "—"} · Sumber: Supabase (
+              Periode {formatRangeLabel(start)} s.d. {formatRangeLabel(end)} · Sumber: Supabase (
               <code>public.meteora_telemetry</code>)
             </p>
           </div>

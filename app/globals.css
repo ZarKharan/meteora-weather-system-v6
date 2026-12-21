@@ -7202,3 +7202,88 @@ html:not([data-theme="dark"]) .m-wifi-off-btn {
 .m-bmkg-attribution a:hover {
   text-decoration: underline;
 }
+
+/* Multi-Device List & Expansion Grid (/dashboard/devices) */
+.m-devices-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.m-device-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s ease;
+}
+
+.m-device-card.is-selected {
+  border-color: rgba(56, 189, 248, 0.52) !important;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.22);
+}
+
+.m-device-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.m-device-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-device-title h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.m-device-title code {
+  font-size: 11.5px;
+  color: var(--m-primary);
+}
+
+.m-device-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: var(--m-muted);
+}
+
+.m-device-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.m-device-notes {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--m-muted);
+}
+
+.m-device-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--m-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.m-device-foot small {
+  font-size: 11px;
+  color: var(--m-muted);
+}
+
+.m-device-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
