@@ -135,12 +135,12 @@ export default function WifiControlPopover({
       if (payload.action === "wifi_off") {
         setFeedback({
           type: "ok",
-          text: "Perintah Matikan Wi-Fi terkirim. Alat akan memutus Wi-Fi pada siklus kirim berikutnya (tetap nyala & simpan log lokal).",
+          text: "Disconnecting Wi-Fi…",
         });
       } else {
         setFeedback({
           type: "ok",
-          text: `Perintah pindah ke "${payload.ssid}" terkirim. Menunggu ${deviceId} berpindah jaringan…`,
+          text: `Connecting to "${payload.ssid}"…`,
         });
         setCustomSsid("");
         setCustomPass("");
@@ -149,7 +149,7 @@ export default function WifiControlPopover({
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof Error ? err.message : "Gagal mengirim perintah Wi-Fi.",
+        text: err instanceof Error ? err.message : "Failed to send command.",
       });
     } finally {
       setBusy(false);
@@ -185,18 +185,18 @@ export default function WifiControlPopover({
       </button>
 
       {open && (
-        <div className="m-wifi-popover" role="dialog" aria-label="Kontrol Wi-Fi Perangkat">
+        <div className="m-wifi-popover" role="dialog" aria-label="Wi-Fi Control">
           <div className="m-wifi-pop-head">
             <div className="m-wifi-pop-title">
               <Radio size={14} />
               <div>
-                <strong>Wi-Fi {deviceId}</strong>
+                <strong>Wi-Fi · {deviceId}</strong>
                 <small>
                   {isWifiOn
-                    ? `Terhubung · ${wifiSsid || "Aktif"}${
+                    ? `Connected · ${wifiSsid || "Active"}${
                         wifiRssi !== null ? ` (${wifiRssi} dBm)` : ""
                       }`
-                    : "Perangkat sedang offline / Wi-Fi mati"}
+                    : "Disconnected"}
                 </small>
               </div>
             </div>
@@ -204,7 +204,7 @@ export default function WifiControlPopover({
               type="button"
               className="m-wifi-close"
               onClick={() => setOpen(false)}
-              aria-label="Tutup panel Wi-Fi"
+              aria-label="Close Wi-Fi menu"
             >
               <X size={14} />
             </button>
@@ -213,11 +213,11 @@ export default function WifiControlPopover({
           {!isAdmin ? (
             <div className="m-wifi-readonly-note">
               <Lock size={13} />
-              <span>Kontrol ganti / matikan Wi-Fi khusus Administrator.</span>
+              <span>Admin only</span>
             </div>
           ) : (
             <>
-              <div className="m-wifi-section-label">PILIH JARINGAN TERSIMPAN</div>
+              <div className="m-wifi-section-label">NETWORKS</div>
               <div className="m-wifi-preset-list">
                 {presets.map((ssid) => {
                   const isCurrent =
@@ -239,10 +239,10 @@ export default function WifiControlPopover({
                       </span>
                       {isCurrent ? (
                         <span className="m-wifi-connected-tag">
-                          <Check size={12} /> Aktif
+                          <Check size={12} /> Connected
                         </span>
                       ) : (
-                        <span className="m-wifi-connect-hint">Hubungkan</span>
+                        <span className="m-wifi-connect-hint">Connect</span>
                       )}
                     </button>
                   );
@@ -255,7 +255,7 @@ export default function WifiControlPopover({
                   className="m-wifi-custom-toggle"
                   onClick={() => setShowCustom((v) => !v)}
                 >
-                  {showCustom ? "Sembunyikan jaringan lain" : "+ Hubungkan ke Wi-Fi lain"}
+                  {showCustom ? "Cancel" : "+ Other network"}
                 </button>
                 {showCustom && (
                   <form
@@ -274,7 +274,7 @@ export default function WifiControlPopover({
                       type="text"
                       value={customSsid}
                       onChange={(e) => setCustomSsid(e.target.value)}
-                      placeholder="Nama Wi-Fi (SSID)"
+                      placeholder="SSID"
                       maxLength={32}
                       required
                       disabled={busy}
@@ -283,7 +283,7 @@ export default function WifiControlPopover({
                       type="password"
                       value={customPass}
                       onChange={(e) => setCustomPass(e.target.value)}
-                      placeholder="Password Wi-Fi (kosongkan jika terbuka)"
+                      placeholder="Password"
                       maxLength={64}
                       disabled={busy}
                     />
@@ -297,7 +297,7 @@ export default function WifiControlPopover({
                       ) : (
                         <Wifi size={13} />
                       )}
-                      <span>Simpan &amp; Hubungkan</span>
+                      <span>Connect</span>
                     </button>
                   </form>
                 )}
@@ -312,25 +312,21 @@ export default function WifiControlPopover({
                 onClick={() => void sendCommand({ action: "wifi_off" })}
               >
                 <PowerOff size={14} />
-                <span>Matikan Wi-Fi Alat (Mode Offline)</span>
+                <span>Disconnect</span>
               </button>
-              <p className="m-wifi-off-note">
-                Alat tetap menyala &amp; merekam sensor ke memori lokal tanpa Wi-Fi.
-                Restart saklar power alat untuk menyalakan Wi-Fi kembali.
-              </p>
 
               {cmdStatus && (
                 <div className={`m-wifi-cmd-badge is-${cmdStatus.status}`}>
                   {cmdStatus.status === "pending"
-                    ? `Menunggu alat: ${
+                    ? `Pending: ${
                         cmdStatus.action === "wifi_off"
-                          ? "Matikan Wi-Fi"
-                          : `Pindah ke ${cmdStatus.ssid}`
+                          ? "Disconnect"
+                          : cmdStatus.ssid
                       }`
-                    : `Terakhir diterima alat: ${
+                    : `Applied: ${
                         cmdStatus.action === "wifi_off"
-                          ? "Wi-Fi Dimatikan"
-                          : `Pindah ke ${cmdStatus.ssid}`
+                          ? "Disconnected"
+                          : cmdStatus.ssid
                       }`}
                 </div>
               )}
