@@ -20,12 +20,11 @@ import {
   PanelLeftOpen,
   Settings,
   Users,
-  Wifi,
-  WifiOff,
   X,
 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BatteryTopbarPill } from "@/components/BatteryIndicator";
+import WifiControlPopover from "@/components/WifiControlPopover";
 import FloatingAIAssistant, {
   dispatchOpenFloatingAi,
 } from "@/components/FloatingAIAssistant";
@@ -415,31 +414,14 @@ export default function DashboardShell({
           <div className="m-topbar-actions">
             {deviceStatus && (
               <>
-                <span
-                  className={`m-wifi-pill ${
-                    online && deviceStatus.wifiConnected ? "is-on" : "is-off"
-                  }`}
-                  title={
-                    online && deviceStatus.wifiConnected
-                      ? `Wi-Fi: ${deviceStatus.wifiSsid || "Terhubung"}${
-                          deviceStatus.wifiRssi !== null
-                            ? ` (${deviceStatus.wifiRssi} dBm)`
-                            : ""
-                        }`
-                      : "Wi-Fi tidak terhubung"
-                  }
-                >
-                  {online && deviceStatus.wifiConnected ? (
-                    <Wifi size={13} />
-                  ) : (
-                    <WifiOff size={13} />
-                  )}
-                  <span>
-                    {online && deviceStatus.wifiConnected
-                      ? deviceStatus.wifiSsid || "Wi-Fi"
-                      : "Wi-Fi Off"}
-                  </span>
-                </span>
+                <WifiControlPopover
+                  deviceId={deviceId}
+                  online={online}
+                  wifiConnected={deviceStatus.wifiConnected}
+                  wifiSsid={deviceStatus.wifiSsid}
+                  wifiRssi={deviceStatus.wifiRssi}
+                  isAdmin={isAdmin}
+                />
                 <BatteryTopbarPill
                   online={online}
                   batteryAvailable={deviceStatus.batteryAvailable}

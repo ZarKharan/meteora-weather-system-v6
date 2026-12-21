@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
+import { consumePendingWifiCommand } from "@/lib/device/wifi-command-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -433,18 +434,27 @@ export async function POST(req: NextRequest) {
     }
 
     const record = Array.isArray(result) ? result[0] : result;
+    const wifiCmd = await consumePendingWifiCommand(deviceId);
     if (skippedColumns.length > 0) {
       return NextResponse.json(
         {
           ok: true,
           record,
+          ...(wifiCmd ? { wifi_cmd: wifiCmd } : {}),
           warning: `Kolom belum dimigrasi di Supabase (${skippedColumns.join(", ")}). Field sensor lain tetap tersimpan. Jalankan supabase/schema.sql untuk melengkapi.`,
         },
         { status: 201 }
       );
     }
 
-    return NextResponse.json({ ok: true, record }, { status: 201 });
+    return NextResponse.json(
+      {
+        ok: true,
+        record,
+        ...(wifiCmd ? { wifi_cmd: wifiCmd } : {}),
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json(
       { error: "Gagal terhubung ke Supabase saat menyimpan telemetry." },
