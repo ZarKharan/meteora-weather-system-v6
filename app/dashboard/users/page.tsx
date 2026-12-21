@@ -1,81 +1,90 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Check,
+  LoaderCircle,
+  RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
-  UserPlus,
   UserRound,
   Users,
-  X,
 } from "lucide-react";
 import DashboardShell from "@/components/DashboardShell";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 
-type Staff = {
-  id: number;
+type DirectoryUser = {
+  id: string;
   name: string;
+  username: string;
   email: string;
   role: "Admin" | "Staf";
-  organization: string;
-  active: boolean;
+  verified: boolean;
+  createdAt: string | null;
+  lastSignInAt: string | null;
 };
 
+function formatDateShort(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function UsersPage() {
-  const [staff, setStaff] = useState<Staff[]>([]);
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [currentEmail, setCurrentEmail] = useState("");
+  const [accessToken, setAccessToken] = useState("");
   const [query, setQuery] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"Admin" | "Staf">("Staf");
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  const fetchUsers = useCallback(async (token: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/users", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const json = (await res.json()) as {
+        users?: DirectoryUser[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || "Gagal memuat daftar pengguna.");
+      }
+      setUsers(json.users ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat daftar pengguna dari Supabase."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
     createBrowserSupabase()
-      .auth.getUser()
+      .auth.getSession()
       .then(({ data }) => {
         if (!alive) return;
-        if (!data.user) {
+        const session = data.session;
+        if (!session?.user || !session.access_token) {
           window.location.replace("/login");
           return;
         }
-        const userEmail = data.user.email || "";
-        const userName = String(
-          data.user.user_metadata?.full_name ||
-            data.user.user_metadata?.username ||
-            userEmail.split("@")[0] ||
-            "Operator"
-        );
-        setCurrentEmail(userEmail);
-
-        try {
-          const raw = localStorage.getItem("meteora-staff-directory");
-          if (raw) {
-            setStaff(JSON.parse(raw) as Staff[]);
-          } else {
-            const initial: Staff[] = [
-              {
-                id: 1,
-                name: userName,
-                email: userEmail,
-                role: "Admin",
-                organization: "Tim METEORA",
-                active: true,
-              },
-            ];
-            setStaff(initial);
-            localStorage.setItem(
-              "meteora-staff-directory",
-              JSON.stringify(initial)
-            );
-          }
-        } catch {
-          // ignore localStorage errors
-        }
+        setCurrentEmail(session.user.email || "");
+        setAccessToken(session.access_token);
+        void fetchUsers(session.access_token);
       })
       .catch(() => {
         if (alive) window.location.replace("/login");
@@ -84,61 +93,65 @@ export default function UsersPage() {
     return () => {
       alive = false;
     };
-  }, []);
-
-  function save(rows: Staff[]) {
-    setStaff(rows);
-    localStorage.setItem("meteora-staff-directory", JSON.stringify(rows));
-  }
+  }, [fetchUsers]);
 
   const filtered = useMemo(
     () =>
-      staff.filter((s) =>
-        `${s.name} ${s.email} ${s.organization}`
+      users.filter((u) =>
+        `${u.name} ${u.username} ${u.email} ${u.role}`
           .toLowerCase()
           .includes(query.toLowerCase())
       ),
-    [staff, query]
+    [users, query]
   );
 
-  function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (staff.some((s) => s.email.toLowerCase() === email.toLowerCase())) {
-      setNotice("Email sudah ada di daftar operator.");
-      return;
+  async function toggleRole(user: DirectoryUser) {
+    if (!accessToken || updatingId) return;
+    const nextRole: "Admin" | "Staf" = user.role === "Admin" ? "Staf" : "Admin";
+    setUpdatingId(user.id);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/users", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ userId: user.id, role: nextRole }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Gagal memperbarui role.");
+      }
+      setUsers((prev) =>
+        prev.map((x) => (x.id === user.id ? { ...x, role: nextRole } : x))
+      );
+      setNotice(`Role ${user.name} diperbarui menjadi ${nextRole}.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memperbarui role pengguna."
+      );
+    } finally {
+      setUpdatingId(null);
     }
-    save([
-      ...staff,
-      {
-        id: Date.now(),
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        role,
-        organization: role === "Admin" ? "Tim METEORA" : "Operator Lapangan",
-        active: true,
-      },
-    ]);
-    setName("");
-    setEmail("");
-    setRole("Staf");
-    setShowForm(false);
-    setNotice("Catatan operator ditambahkan pada daftar lokal browser.");
   }
 
   return (
     <DashboardShell
       title="Kelola Pengguna & Operator"
-      subtitle="Daftar operator stasiun METEORA (akun autentikasi dikelola melalui Supabase Auth)."
+      subtitle="Daftar akun terdaftar langsung dari Supabase Authentication (sinkron di semua perangkat)."
       actions={
         <button
           type="button"
           className="m-btn m-btn-primary"
+          disabled={loading || !accessToken}
           onClick={() => {
-            setShowForm(true);
             setNotice("");
+            if (accessToken) void fetchUsers(accessToken);
           }}
         >
-          <UserPlus size={14} /> Tambah Operator
+          <RefreshCw size={14} className={loading ? "spin" : ""} /> Muat Ulang
         </button>
       }
     >
@@ -148,8 +161,8 @@ export default function UsersPage() {
             <UserRound size={18} />
           </span>
           <div>
-            <strong>{staff.length}</strong>
-            <small>Total Personel</small>
+            <strong>{users.length}</strong>
+            <small>Total Akun Terdaftar</small>
           </div>
         </article>
         <article>
@@ -157,7 +170,7 @@ export default function UsersPage() {
             <ShieldCheck size={18} />
           </span>
           <div>
-            <strong>{staff.filter((s) => s.role === "Admin").length}</strong>
+            <strong>{users.filter((u) => u.role === "Admin").length}</strong>
             <small>Administrator</small>
           </div>
         </article>
@@ -166,8 +179,8 @@ export default function UsersPage() {
             <Users size={18} />
           </span>
           <div>
-            <strong>{staff.filter((s) => s.role === "Staf").length}</strong>
-            <small>Staf Lapangan</small>
+            <strong>{users.filter((u) => u.role === "Staf").length}</strong>
+            <small>Staf / Operator</small>
           </div>
         </article>
       </div>
@@ -179,87 +192,88 @@ export default function UsersPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari nama atau email…"
+              placeholder="Cari nama, username, atau email…"
             />
           </div>
-          <span className="m-badge neutral">Daftar Operator Lokal</span>
+          <span className="m-badge neutral">Supabase Live</span>
         </div>
 
         {notice && <div className="users-notice">{notice}</div>}
+        {error && (
+          <div className="login-error" role="alert" style={{ margin: "0 18px 14px" }}>
+            {error}
+          </div>
+        )}
 
         <div className="users-table-scroll">
           <table className="users-table">
             <thead>
               <tr>
                 <th>NAMA</th>
+                <th>USERNAME</th>
                 <th>EMAIL</th>
                 <th>ROLE</th>
-                <th>ORGANISASI</th>
                 <th>STATUS</th>
-                <th>AKSI</th>
+                <th>TERDAFTAR</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <div className="staff-name">
-                      <span>{s.name.slice(0, 1).toUpperCase()}</span>
-                      <b>{s.name}</b>
-                      {currentEmail &&
-                        s.email.toLowerCase() === currentEmail.toLowerCase() && (
-                          <small>Anda</small>
-                        )}
-                    </div>
-                  </td>
-                  <td>{s.email}</td>
-                  <td>
-                    <span className={`role-pill ${s.role.toLowerCase()}`}>
-                      {s.role === "Admin" ? (
-                        <ShieldCheck size={12} />
-                      ) : (
-                        <UserRound size={12} />
-                      )}{" "}
-                      {s.role}
+              {loading ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: "center", padding: "28px 12px" }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      <LoaderCircle size={16} className="spin" /> Memuat daftar akun Supabase…
                     </span>
                   </td>
-                  <td>{s.organization}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className={`status-pill ${s.active ? "active" : "inactive"}`}
-                      onClick={() =>
-                        save(
-                          staff.map((x) =>
-                            x.id === s.id ? { ...x, active: !x.active } : x
-                          )
-                        )
-                      }
-                    >
-                      <i /> {s.active ? "Aktif" : "Nonaktif"}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="icon-action danger"
-                      aria-label={`Hapus ${s.name}`}
-                      onClick={() => {
-                        if (confirm(`Hapus ${s.name} dari daftar lokal?`)) {
-                          save(staff.filter((x) => x.id !== s.id));
-                        }
-                      }}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
                 </tr>
-              ))}
+              ) : (
+                filtered.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div className="staff-name">
+                        <span>{u.name.slice(0, 1).toUpperCase()}</span>
+                        <b>{u.name}</b>
+                        {currentEmail &&
+                          u.email.toLowerCase() === currentEmail.toLowerCase() && (
+                            <small>Anda</small>
+                          )}
+                      </div>
+                    </td>
+                    <td>{u.username ? `@${u.username}` : "—"}</td>
+                    <td>{u.email}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`role-pill ${u.role.toLowerCase()}`}
+                        style={{ border: "none", cursor: "pointer" }}
+                        disabled={updatingId === u.id}
+                        title="Klik untuk ubah role Admin / Staf"
+                        onClick={() => void toggleRole(u)}
+                      >
+                        {u.role === "Admin" ? (
+                          <ShieldCheck size={12} />
+                        ) : (
+                          <UserRound size={12} />
+                        )}{" "}
+                        {updatingId === u.id ? "Menyimpan…" : u.role}
+                      </button>
+                    </td>
+                    <td>
+                      <span
+                        className={`status-pill ${u.verified ? "active" : "inactive"}`}
+                      >
+                        <i /> {u.verified ? "Terverifikasi" : "Menunggu Email"}
+                      </span>
+                    </td>
+                    <td>{formatDateShort(u.createdAt)}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
-          {filtered.length === 0 && (
+          {!loading && filtered.length === 0 && (
             <div className="empty-users">
-              Tidak ada operator yang cocok dengan pencarian.
+              Tidak ada pengguna yang cocok dengan pencarian.
             </div>
           )}
         </div>
@@ -267,86 +281,11 @@ export default function UsersPage() {
         <footer className="users-table-footer">
           <span>
             Menampilkan {filtered.length ? 1 : 0}–{filtered.length} dari{" "}
-            {filtered.length} personel
+            {users.length} akun
           </span>
-          <span>Catatan direktori tersimpan di browser ini</span>
+          <span>Sinkron langsung dengan Supabase Authentication</span>
         </footer>
       </section>
-
-      <div className="m-alert m-alert-info" style={{ marginTop: 14 }}>
-        Catatan: Autentikasi login dikelola oleh Supabase Auth. Daftar di atas
-        berfungsi sebagai catatan direktori operator lokal dan tidak mengubah
-        hak akses akun di Supabase.
-      </div>
-
-      {showForm && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowForm(false);
-          }}
-        >
-          <form className="staff-modal" onSubmit={add}>
-            <div className="modal-heading">
-              <div>
-                <span className="stat-icon green">
-                  <UserPlus size={18} />
-                </span>
-                <h2>Tambah Operator</h2>
-                <p>Tambahkan profil ke daftar operator METEORA.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-action"
-                onClick={() => setShowForm(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <label>
-              Nama operator
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="contoh: operator_lapangan"
-                required
-              />
-            </label>
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                required
-              />
-            </label>
-            <label>
-              Role
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as "Admin" | "Staf")}
-              >
-                <option value="Staf">Staf Lapangan</option>
-                <option value="Admin">Administrator</option>
-              </select>
-            </label>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="m-btn m-btn-secondary"
-                onClick={() => setShowForm(false)}
-              >
-                Batal
-              </button>
-              <button type="submit" className="m-btn m-btn-primary">
-                <Check size={15} /> Simpan
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </DashboardShell>
   );
 }
