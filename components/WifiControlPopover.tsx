@@ -49,10 +49,56 @@ export default function WifiControlPopover({
   const [customPass, setCustomPass] = useState("");
   const [showCustom, setShowCustom] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [optimisticState, setOptimisticState] = useState<
+    | { mode: "offline" }
+    | { mode: "switching"; ssid: string }
+    | null
+  >(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  // Clear optimistic UI once live telemetry reflects the requested change
+  useEffect(() => {
+    if (!optimisticState) return;
+    if (optimisticState.mode === "offline" && (!online || !wifiConnected)) {
+      setOptimisticState(null);
+    } else if (
+      optimisticState.mode === "switching" &&
+      online &&
+      wifiConnected &&
+      wifiSsid?.toLowerCase() === optimisticState.ssid.toLowerCase()
+    ) {
+      setOptimisticState(null);
+    }
+  }, [optimisticState, online, wifiConnected, wifiSsid]);
+
+  // Fast 2s poll while a Wi-Fi command is pending so popover status updates right away
+  useEffect(() => {
+    if (!open || cmdStatus?.status !== "pending") return;
+    let alive = true;
+    const id = window.setInterval(async () => {
+      try {
+        const { data } = await createBrowserSupabase().auth.getSession();
+        const token = data.session?.access_token;
+        if (!alive || !token) return;
+        const res = await fetch(
+          `/api/device/wifi?deviceId=${encodeURIComponent(deviceId)}`,
+          { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
+        );
+        if (!alive || !res.ok) return;
+        const json = (await res.json()) as { command?: CommandStatus | null };
+        if (json.command) setCmdStatus(json.command);
+      } catch {
+        // ignore transient poll error
+      }
+    }, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [open, cmdStatus?.status, deviceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,14 +179,16 @@ export default function WifiControlPopover({
       }
       if (json.command) setCmdStatus(json.command);
       if (payload.action === "wifi_off") {
+        setOptimisticState({ mode: "offline" });
         setFeedback({
           type: "ok",
-          text: "Disconnecting Wi-Fi…",
+          text: "Disconnected.",
         });
       } else {
+        setOptimisticState({ mode: "switching", ssid: payload.ssid || "" });
         setFeedback({
           type: "ok",
-          text: `Connecting to "${payload.ssid}"…`,
+          text: `Switching to "${payload.ssid}"…`,
         });
         setCustomSsid("");
         setCustomPass("");
@@ -156,7 +204,12 @@ export default function WifiControlPopover({
     }
   }
 
-  const isWifiOn = online && wifiConnected;
+  const isWifiOn =
+    optimisticState?.mode === "offline" ? false : online && wifiConnected;
+  const displaySsid =
+    optimisticState?.mode === "switching"
+      ? `${optimisticState.ssid}…`
+      : wifiSsid || "Wi-Fi";
 
   return (
     <div className="m-wifi-control-wrap" ref={wrapRef}>
@@ -180,7 +233,7 @@ export default function WifiControlPopover({
         }
       >
         {isWifiOn ? <Wifi size={13} /> : <WifiOff size={13} />}
-        <span>{isWifiOn ? wifiSsid || "Wi-Fi" : "Wi-Fi Off"}</span>
+        <span>{isWifiOn ? displaySsid : "Wi-Fi Off"}</span>
         <ChevronDown size={11} className="m-wifi-caret" />
       </button>
 

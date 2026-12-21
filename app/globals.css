@@ -7005,3 +7005,29 @@ html:not([data-theme="dark"]) .m-wifi-off-btn {
     left: 0;
   }
 }
+
+/* Fix Kondisi Cuaca stacked typography (no inline collision between eyebrow & title) */
+.m-cond-hero-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.m-cond-hero-row .m-class-method {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.m-cond-hero-row strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.25;
+  margin: 0;
+}

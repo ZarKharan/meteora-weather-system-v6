@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAdminAccount } from "@/lib/auth/roles";
 import {
+  buildSupabaseServiceHeaders,
   getSupabaseServerEnv,
   sanitizeDeviceId,
 } from "@/lib/supabase/server-rest";
@@ -149,6 +150,32 @@ export async function POST(req: NextRequest) {
       { error: saved.error || "Gagal menyimpan perintah Wi-Fi." },
       { status: 500 }
     );
+  }
+
+  // On Disconnect, immediately record an offline heartbeat so Dashboard & Realtime
+  // switch to Offline/Wi-Fi Off instantly and remain Offline on page refresh.
+  if (action === "wifi_off") {
+    const { base, serviceKey } = getSupabaseServerEnv();
+    if (base && serviceKey) {
+      try {
+        await fetch(`${base}/rest/v1/meteora_telemetry`, {
+          method: "POST",
+          headers: buildSupabaseServiceHeaders(serviceKey, {
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          }),
+          body: JSON.stringify({
+            device_id: deviceId,
+            event_type: "heartbeat",
+            wifi_connected: false,
+            device_on: false,
+          }),
+          cache: "no-store",
+        });
+      } catch {
+        // non-fatal
+      }
+    }
   }
 
   return NextResponse.json({
