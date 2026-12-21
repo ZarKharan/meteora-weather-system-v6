@@ -100,8 +100,8 @@ export async function GET(req: NextRequest) {
     });
 
     // Include any profile rows not returned by auth list (fallback safety)
-    for (const [id, prof] of profileMap.entries()) {
-      if (seen.has(id)) continue;
+    profileMap.forEach((prof, id) => {
+      if (seen.has(id)) return;
       users.push({
         id,
         name: prof.full_name || prof.username || prof.email.split("@")[0] || "Operator",
@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
         createdAt: prof.created_at,
         lastSignInAt: null,
       });
-    }
+    });
 
     return NextResponse.json({ users });
   } catch {
