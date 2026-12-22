@@ -11,7 +11,6 @@ import {
   Building2,
   ChartNoAxesCombined,
   CloudSun,
-  Globe,
   House,
   MapPinned,
   Menu,
@@ -357,7 +356,7 @@ const CONTENT = {
 
 export default function LandingPage() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { lang, setLang } = useLang();
+  const { lang } = useLang();
   const t = CONTENT[lang];
 
   useEffect(() => {
@@ -399,22 +398,9 @@ export default function LandingPage() {
             {t.guide}
           </Link>
         </nav>
-        <div className="landing-nav-right">
-          <button
-            type="button"
-            className="m-lang-toggle"
-            onClick={() => setLang(lang === "id" ? "en" : "id")}
-            title={lang === "id" ? "Switch to English" : "Ganti ke Bahasa Indonesia"}
-          >
-            <Globe size={13} />
-            <span className={lang === "id" ? "active" : ""}>ID</span>
-            <i>/</i>
-            <span className={lang === "en" ? "active" : ""}>EN</span>
-          </button>
-          <Link className="nav-cta" href="/login">
-            {t.loginBtn} <ArrowRight size={16} />
-          </Link>
-        </div>
+        <Link className="nav-cta" href="/login">
+          {t.loginBtn} <ArrowRight size={16} />
+        </Link>
         <button
           className="mobile-menu"
           onClick={() => setMobileOpen(!mobileOpen)}

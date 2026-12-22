@@ -224,8 +224,8 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
-      viewW = Math.max(280, Math.floor(rect.width || 460));
-      viewH = Math.max(340, Math.floor(rect.height || 450));
+      viewW = Math.max(300, Math.floor(rect.width || 560));
+      viewH = Math.max(380, Math.floor(rect.height || 540));
       canvas.width = Math.floor(viewW * dpr);
       canvas.height = Math.floor(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -392,11 +392,11 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
         0.22 + 0.72 * statPulse
       );
 
-      // Perspective projection & Painter's Z-sort
-      const fov = 470;
-      const camZ = 455;
+      // Perspective projection & Painter's Z-sort (larger commanding hero scale)
+      const fov = 560;
+      const camZ = 425;
       const cx = w / 2;
-      const cy = h * 0.53;
+      const cy = h * 0.52;
 
       const projectPt = (pt: Vec3): [number, number] => {
         const rp = rotatePoint(pt, st.yaw, st.pitch);

@@ -7562,3 +7562,134 @@ html:not([data-theme="dark"]) .m-lang-topbar {
 html:not([data-theme="dark"]) .m-lang-topbar span.active {
   color: #0284c7;
 }
+
+/* ==========================================================================
+   Low-Contrast Cohesive Atmospheric Slate-Navy Beranda + Larger 3D Station
+   ========================================================================== */
+
+.m3d-true-canvas {
+  max-width: 560px !important;
+  height: 540px !important;
+}
+
+@media (max-width: 820px) {
+  .m3d-true-canvas {
+    height: 410px !important;
+  }
+}
+
+/* Replace harsh white middle sections with calm, cohesive dark-slate tones matching Dashboard */
+.landing .about-section {
+  background: linear-gradient(180deg, #0d2033 0%, #102438 55%, #12283d 100%) !important;
+  padding-top: 112px !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .field-section {
+  background: linear-gradient(180deg, #12283d 0%, #152d44 50%, #11263b 100%) !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .solutions-section {
+  background: linear-gradient(180deg, #11263b 0%, #0f2134 50%, #12273c 100%) !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .workflow-section {
+  background: linear-gradient(180deg, #12273c 0%, #0e2033 60%, #0b1c2d 100%) !important;
+  padding-bottom: 108px !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .about-section h2,
+.landing .field-section h2,
+.landing .solutions-section h2,
+.landing .workflow-section h2,
+.landing .workflow-heading h2 {
+  color: #f1f5f9 !important;
+}
+
+.landing .about-section h2 em,
+.landing .field-section h2 em,
+.landing .solutions-section h2 em,
+.landing .workflow-section h2 em,
+.landing .about-section .section-kicker,
+.landing .field-section .section-kicker,
+.landing .solutions-section .section-kicker,
+.landing .workflow-section .section-kicker,
+.landing .text-link {
+  color: #7dd3fc !important;
+}
+
+.landing .about-copy p,
+.landing .field-heading p,
+.landing .field-note,
+.landing .center-heading p,
+.landing .workflow-heading p,
+.landing .step-card p,
+.landing .feature-card p {
+  color: #94a3b8 !important;
+}
+
+/* Soft dark-slate glass cards (no glaring white boxes) */
+.landing .field-card,
+.landing .feature-card {
+  background: rgba(16, 33, 52, 0.88) !important;
+  border: 1px solid rgba(125, 211, 252, 0.14) !important;
+  box-shadow: 0 14px 34px rgba(3, 10, 20, 0.34) !important;
+}
+
+.landing .field-copy {
+  background: rgba(15, 31, 49, 0.96) !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .field-copy h3,
+.landing .feature-card h3,
+.landing .step-card h3 {
+  color: #f8fafc !important;
+}
+
+.landing .field-copy p {
+  color: #94a3b8 !important;
+}
+
+.landing .field-copy > span,
+.landing .feature-top span,
+.landing .feature-top svg,
+.landing .feature-arrow {
+  color: #38bdf8 !important;
+}
+
+.landing .step-number {
+  background: rgba(56, 189, 248, 0.12) !important;
+  border-color: rgba(56, 189, 248, 0.42) !important;
+  color: #7dd3fc !important;
+}
+
+.landing .workflow-line::before {
+  background: rgba(125, 211, 252, 0.18) !important;
+}
+
+.landing .sensor-strip {
+  background: rgba(13, 28, 44, 0.9) !important;
+  border: 1px solid rgba(125, 211, 252, 0.16) !important;
+}
+
+.landing .sensor-strip-title {
+  color: #7dd3fc !important;
+}
+
+.landing .sensor-chip {
+  background: rgba(20, 40, 62, 0.88) !important;
+  border: 1px solid rgba(125, 211, 252, 0.16) !important;
+  color: #e2e8f0 !important;
+}
+
+.landing .sensor-chip small {
+  color: #94a3b8 !important;
+}
+
+.landing .sensor-chip svg {
+  color: #38bdf8 !important;
+}

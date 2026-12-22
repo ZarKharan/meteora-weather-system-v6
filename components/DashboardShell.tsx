@@ -11,7 +11,6 @@ import {
   Cpu,
   Database,
   FileText,
-  Globe,
   GraduationCap,
   LogOut,
   MapPin,
@@ -54,7 +53,7 @@ export default function DashboardShell({
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { lang, setLang } = useLang();
+  const { lang } = useLang();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("");
@@ -448,17 +447,6 @@ export default function DashboardShell({
               </>
             )}
             {actions}
-            <button
-              type="button"
-              className="m-lang-toggle m-lang-topbar"
-              onClick={() => setLang(lang === "id" ? "en" : "id")}
-              title={lang === "id" ? "Switch to English" : "Ganti ke Bahasa Indonesia"}
-            >
-              <Globe size={12} />
-              <span className={lang === "id" ? "active" : ""}>ID</span>
-              <i>/</i>
-              <span className={lang === "en" ? "active" : ""}>EN</span>
-            </button>
             <ThemeToggle />
           </div>
         </header>
