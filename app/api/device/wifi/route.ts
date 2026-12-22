@@ -6,7 +6,6 @@ import {
   sanitizeDeviceId,
 } from "@/lib/supabase/server-rest";
 import {
-  consumePendingWifiCommand,
   getWifiCommand,
   PRESET_WIFI_SSIDS,
   saveWifiCommand,
@@ -87,25 +86,47 @@ export async function GET(req: NextRequest) {
     new URL(req.url).searchParams.get("deviceId") || "Meteora_1"
   );
 
-  // Fast device polling path (ESP32 in Eco-Standby Disconnect mode checks every 4s)
+  // Fast 1-RTT device polling path (ESP32 in Eco-Standby or Battery mode)
   const expectedDeviceToken = process.env.DEVICE_API_TOKEN?.trim();
   const incomingDeviceToken = req.headers.get("x-device-token")?.trim();
   if (expectedDeviceToken && incomingDeviceToken === expectedDeviceToken) {
-    const pending = await consumePendingWifiCommand(deviceId);
-    if (pending) {
-      return NextResponse.json({ ok: true, wifi_cmd: pending });
-    }
     const latest = await getWifiCommand(deviceId);
-    if (latest?.action === "wifi_off") {
-      // Keep Disconnect + Battery alive ONLY while physical ESP32 is actually powered on & polling
+    if (!latest) {
+      return NextResponse.json({ ok: true, wifi_cmd: null });
+    }
+    const ageMs = Date.now() - new Date(latest.createdAt).getTime();
+    const isFreshPending =
+      latest.status === "pending" && Number.isFinite(ageMs) && ageMs <= 10 * 60 * 1000;
+
+    if (isFreshPending && latest.action !== "wifi_off") {
+      return NextResponse.json({
+        ok: true,
+        wifi_cmd: {
+          id: latest.id,
+          action: latest.action,
+          ssid: latest.ssid,
+          password: latest.password,
+        },
+      });
+    }
+
+    if (latest.action === "wifi_off") {
       const lastHb = latest.lastStandbyHeartbeatAt
         ? new Date(latest.lastStandbyHeartbeatAt).getTime()
         : 0;
-      if (Date.now() - lastHb >= 20_000) {
+      const needsHb = Date.now() - lastHb >= 20_000;
+      const needsDelivered = latest.status === "pending";
+      if (needsHb) {
         await writeStandbyHeartbeat(deviceId);
+      }
+      if (needsHb || needsDelivered) {
         await saveWifiCommand({
           ...latest,
-          lastStandbyHeartbeatAt: new Date().toISOString(),
+          status: "delivered",
+          deliveredAt: latest.deliveredAt || new Date().toISOString(),
+          lastStandbyHeartbeatAt: needsHb
+            ? new Date().toISOString()
+            : latest.lastStandbyHeartbeatAt,
         });
       }
       return NextResponse.json({
@@ -113,6 +134,7 @@ export async function GET(req: NextRequest) {
         wifi_cmd: { id: latest.id, action: "wifi_off" },
       });
     }
+
     return NextResponse.json({ ok: true, wifi_cmd: null });
   }
 
