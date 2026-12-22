@@ -59,21 +59,8 @@ export default function WifiControlPopover({
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!optimisticState) return;
-    if (optimisticState.mode === "offline" && (!online || !wifiConnected)) {
-      setOptimisticState(null);
-    } else if (
-      optimisticState.mode === "switching" &&
-      online &&
-      wifiConnected &&
-      wifiSsid?.toLowerCase() === optimisticState.ssid.toLowerCase()
-    ) {
-      setOptimisticState(null);
-    }
-  }, [optimisticState, online, wifiConnected, wifiSsid]);
-
-  useEffect(() => {
-    if (!open || cmdStatus?.status !== "pending") return;
+    if (!open && optimisticState?.mode !== "switching") return;
+    if (cmdStatus?.status !== "pending" && optimisticState?.mode !== "switching") return;
     let alive = true;
     const id = window.setInterval(async () => {
       try {
@@ -94,12 +81,44 @@ export default function WifiControlPopover({
       } catch {
         // ignore transient poll error
       }
-    }, 2000);
+    }, 1500);
     return () => {
       alive = false;
       window.clearInterval(id);
     };
-  }, [open, cmdStatus?.status, deviceId]);
+  }, [open, cmdStatus?.status, optimisticState?.mode, deviceId]);
+
+  useEffect(() => {
+    const activeTarget =
+      optimisticState?.mode === "switching"
+        ? optimisticState.ssid
+        : cmdStatus?.status === "pending" &&
+          (cmdStatus.action === "connect" || cmdStatus.action === "connect_preset")
+        ? cmdStatus.ssid
+        : null;
+
+    if (optimisticState?.mode === "offline" && (!online || !wifiConnected)) {
+      setOptimisticState(null);
+      return;
+    }
+
+    if (
+      activeTarget &&
+      online &&
+      wifiConnected &&
+      wifiSsid &&
+      wifiSsid.toLowerCase() === activeTarget.toLowerCase()
+    ) {
+      if (optimisticState) setOptimisticState(null);
+      if (cmdStatus?.status === "pending") {
+        setCmdStatus((prev) =>
+          prev
+            ? { ...prev, status: "delivered", deliveredAt: new Date().toISOString() }
+            : prev
+        );
+      }
+    }
+  }, [optimisticState, cmdStatus, online, wifiConnected, wifiSsid]);
 
   useEffect(() => {
     if (!open) return;
@@ -218,17 +237,32 @@ export default function WifiControlPopover({
 
   const isWifiOn =
     optimisticState?.mode === "offline" ? false : online && wifiConnected;
-  const isSwitching =
-    optimisticState?.mode === "switching" ||
-    (cmdStatus?.status === "pending" &&
-      (cmdStatus.action === "connect" || cmdStatus.action === "connect_preset"));
-  const switchingSsid =
+  const rawSwitchingSsid =
     optimisticState?.mode === "switching"
       ? optimisticState.ssid
-      : cmdStatus?.status === "pending" && cmdStatus.ssid
+      : cmdStatus?.status === "pending" &&
+        (cmdStatus.action === "connect" || cmdStatus.action === "connect_preset") &&
+        cmdStatus.ssid
       ? cmdStatus.ssid
       : null;
-  const displaySsid = switchingSsid ? `${switchingSsid}…` : wifiSsid || "Wi-Fi";
+  const switchAlreadyMatched = Boolean(
+    isWifiOn &&
+      wifiSsid &&
+      rawSwitchingSsid &&
+      wifiSsid.toLowerCase() === rawSwitchingSsid.toLowerCase()
+  );
+  const switchTimedOutOnFallback = Boolean(
+    isWifiOn &&
+      wifiSsid &&
+      cmdStatus?.status === "pending" &&
+      cmdStatus.createdAt &&
+      Date.now() - new Date(cmdStatus.createdAt).getTime() > 35_000 &&
+      optimisticState?.mode !== "switching"
+  );
+  const switchingSsid =
+    switchAlreadyMatched || switchTimedOutOnFallback ? null : rawSwitchingSsid;
+  const isSwitching = Boolean(switchingSsid);
+  const displaySsid = switchingSsid ? `${switchingSsid}…` : wifiSsid || "Connected";
 
   return (
     <div className="m-wifi-control-wrap" ref={wrapRef}>
@@ -241,8 +275,14 @@ export default function WifiControlPopover({
         aria-expanded={open}
         aria-haspopup="dialog"
       >
-        {isWifiOn ? <Wifi size={13} /> : <WifiOff size={13} />}
-        <span>{isWifiOn ? displaySsid : "Wi-Fi Off"}</span>
+        {isSwitching ? (
+          <LoaderCircle size={13} className="m-spin" />
+        ) : isWifiOn ? (
+          <Wifi size={13} />
+        ) : (
+          <WifiOff size={13} />
+        )}
+        <span>{isSwitching ? displaySsid : isWifiOn ? displaySsid : "Wi-Fi Off"}</span>
         <ChevronDown size={11} className="m-wifi-caret" />
       </button>
 
@@ -254,7 +294,9 @@ export default function WifiControlPopover({
               <div>
                 <strong>Wi-Fi · {deviceId}</strong>
                 <small>
-                  {isWifiOn
+                  {isSwitching
+                    ? `Connecting · ${switchingSsid}…`
+                    : isWifiOn
                     ? `Connected · ${wifiSsid || "Active"}${
                         wifiRssi !== null ? ` (${wifiRssi} dBm)` : ""
                       }`

@@ -346,11 +346,18 @@ export async function POST(req: NextRequest) {
   const normalizedWindDir =
     rawWindDir !== null ? ((rawWindDir % 360) + 360) % 360 : null;
 
+  const parsedDeviceOn = parseOptionalBool(body.device_on) ?? true;
+  const parsedWifiConnected = parseOptionalBool(body.wifi_connected) ?? false;
+  // A live HTTP POST with event_type="data" can only arrive over an active Wi-Fi link;
+  // guard against buffered LittleFS offline-sync records that were serialized with wifi_connected=false.
+  const effectiveWifiConnected =
+    eventType === "data" && parsedDeviceOn ? true : parsedWifiConnected;
+
   const corePayload = {
     device_id: rawDeviceId,
     event_type: eventType,
-    wifi_connected: parseOptionalBool(body.wifi_connected) ?? false,
-    device_on: parseOptionalBool(body.device_on) ?? true,
+    wifi_connected: effectiveWifiConnected,
+    device_on: parsedDeviceOn,
     temperature: parseFiniteInRange(body.temperature, -50, 85),
     humidity: parseFiniteInRange(body.humidity, 0, 100),
     wind_direction: normalizedWindDir,

@@ -170,7 +170,10 @@ export function computeDeviceStatus(
     eventAgeSec <= DEVICE_ONLINE_TIMEOUT_SEC &&
     latestEvent?.device_on !== false;
 
-  const wifiConnected = online && Boolean(latestEvent?.wifi_connected);
+  const wifiConnected =
+    online &&
+    !wifiDisconnected &&
+    (Boolean(latestEvent?.wifi_connected) || latestEvent?.event_type === "data");
   const rawSsid =
     latestEvent?.wifi_ssid ??
     latestData?.wifi_ssid ??
