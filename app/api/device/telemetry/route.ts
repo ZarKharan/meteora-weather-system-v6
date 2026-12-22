@@ -3,6 +3,7 @@ import type { TelemetryEventType, TelemetryRow } from "@/lib/telemetry/types";
 import {
   consumePendingWifiCommand,
   getWifiCommand,
+  markWifiCommandDelivered,
 } from "@/lib/device/wifi-command-store";
 
 export const runtime = "nodejs";
@@ -454,7 +455,20 @@ export async function POST(req: NextRequest) {
     }
 
     const record = Array.isArray(result) ? result[0] : result;
-    const wifiCmd = await consumePendingWifiCommand(rawDeviceId);
+    const incomingSsid =
+      typeof extendedFields.wifi_ssid === "string" ? extendedFields.wifi_ssid : null;
+    let wifiCmd = await consumePendingWifiCommand(rawDeviceId);
+    if (
+      wifiCmd &&
+      (wifiCmd.action === "connect" || wifiCmd.action === "connect_preset") &&
+      wifiCmd.ssid &&
+      incomingSsid &&
+      wifiCmd.ssid.toLowerCase() === incomingSsid.toLowerCase()
+    ) {
+      // Device already switched & confirmed on target SSID — mark delivered and don't resend
+      await markWifiCommandDelivered(rawDeviceId, incomingSsid);
+      wifiCmd = null;
+    }
     if (skippedColumns.length > 0) {
       return NextResponse.json(
         {

@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabaseServerEnv, sanitizeDeviceId } from "@/lib/supabase/server-rest";
 
 const CONTROL_BUCKET = "meteora-control";
-const PENDING_TTL_MS = 15 * 60 * 1000;
+const PENDING_TTL_MS = 10 * 60 * 1000;
 
 export type WifiCommandAction = "connect" | "connect_preset" | "wifi_off";
 
@@ -39,19 +39,6 @@ function commandFilePath(deviceId: string): string {
   return `wifi-cmd-${sanitizeDeviceId(deviceId)}.json`;
 }
 
-async function ensureControlBucket() {
-  const admin = getAdminClient();
-  if (!admin) return null;
-  const { data } = await admin.storage.getBucket(CONTROL_BUCKET);
-  if (!data) {
-    await admin.storage.createBucket(CONTROL_BUCKET, {
-      public: false,
-      fileSizeLimit: 32768,
-    });
-  }
-  return admin;
-}
-
 export async function getWifiCommand(
   deviceId: string
 ): Promise<WifiCommandRecord | null> {
@@ -73,17 +60,33 @@ export async function saveWifiCommand(
   record: WifiCommandRecord
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const admin = await ensureControlBucket();
+    const admin = getAdminClient();
     if (!admin) {
       return { ok: false, error: "Konfigurasi Supabase server belum lengkap." };
     }
     const payload = Buffer.from(JSON.stringify(record), "utf8");
-    const { error } = await admin.storage
+    let { error } = await admin.storage
       .from(CONTROL_BUCKET)
       .upload(commandFilePath(record.deviceId), payload, {
         contentType: "application/json",
         upsert: true,
       });
+
+    // Only create bucket on first-ever run (avoids extra getBucket RTT on every write)
+    if (error && error.message?.toLowerCase().includes("bucket")) {
+      await admin.storage.createBucket(CONTROL_BUCKET, {
+        public: false,
+        fileSizeLimit: 32768,
+      });
+      const retry = await admin.storage
+        .from(CONTROL_BUCKET)
+        .upload(commandFilePath(record.deviceId), payload, {
+          contentType: "application/json",
+          upsert: true,
+        });
+      error = retry.error;
+    }
+
     if (error) {
       return { ok: false, error: error.message || "Gagal menyimpan perintah Wi-Fi." };
     }
@@ -93,7 +96,11 @@ export async function saveWifiCommand(
   }
 }
 
-export async function consumePendingWifiCommand(deviceId: string): Promise<{
+/**
+ * Ultra-fast 1-RTT read of pending command (no blocking write during device poll).
+ * Device deduplicates by `id` and confirms delivery once telemetry arrives on the target SSID.
+ */
+export async function peekPendingWifiCommand(deviceId: string): Promise<{
   id: string;
   action: WifiCommandAction;
   ssid?: string;
@@ -108,14 +115,6 @@ export async function consumePendingWifiCommand(deviceId: string): Promise<{
       return null;
     }
 
-    const delivered: WifiCommandRecord = {
-      ...current,
-      password: undefined,
-      status: "delivered",
-      deliveredAt: new Date().toISOString(),
-    };
-    await saveWifiCommand(delivered);
-
     return {
       id: current.id,
       action: current.action,
@@ -124,5 +123,40 @@ export async function consumePendingWifiCommand(deviceId: string): Promise<{
     };
   } catch {
     return null;
+  }
+}
+
+export async function consumePendingWifiCommand(deviceId: string): Promise<{
+  id: string;
+  action: WifiCommandAction;
+  ssid?: string;
+  password?: string;
+} | null> {
+  return peekPendingWifiCommand(deviceId);
+}
+
+export async function markWifiCommandDelivered(
+  deviceId: string,
+  connectedSsid?: string | null
+): Promise<void> {
+  try {
+    const current = await getWifiCommand(deviceId);
+    if (!current || current.status !== "pending") return;
+    if (
+      (current.action === "connect" || current.action === "connect_preset") &&
+      current.ssid &&
+      connectedSsid &&
+      current.ssid.toLowerCase() !== connectedSsid.toLowerCase()
+    ) {
+      return;
+    }
+    await saveWifiCommand({
+      ...current,
+      password: undefined,
+      status: "delivered",
+      deliveredAt: new Date().toISOString(),
+    });
+  } catch {
+    // non-fatal
   }
 }
