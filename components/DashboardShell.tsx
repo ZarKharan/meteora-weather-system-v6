@@ -405,7 +405,7 @@ export default function DashboardShell({
                   isAdmin={isAdmin}
                 />
                 <BatteryTopbarPill
-                  online={online || Boolean(deviceStatus.wifiDisconnected)}
+                  online={online}
                   batteryAvailable={deviceStatus.batteryAvailable}
                   voltage={deviceStatus.batteryVoltage}
                 />
