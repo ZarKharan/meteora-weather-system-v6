@@ -11,6 +11,7 @@ import {
   Cpu,
   Database,
   FileText,
+  Globe,
   GraduationCap,
   LogOut,
   MapPin,
@@ -30,6 +31,7 @@ import FloatingAIAssistant, {
 } from "@/components/FloatingAIAssistant";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { isAdminAccount } from "@/lib/auth/roles";
+import { useLang } from "@/lib/i18n/useLang";
 import type { DeviceStatusInfo } from "@/lib/telemetry/types";
 import { DEFAULT_DEVICE_ID } from "@/lib/telemetry/constants";
 
@@ -52,6 +54,7 @@ export default function DashboardShell({
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { lang, setLang } = useLang();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("");
@@ -228,11 +231,11 @@ export default function DashboardShell({
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/charts" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Grafik & Tren", e.currentTarget)}
+            onMouseEnter={(e) => moveOrb(lang === "en" ? "Charts & Trends" : "Grafik & Tren", e.currentTarget)}
             onClick={() => navigateTo("/dashboard/charts")}
           >
             <ChartNoAxesCombined size={17} />
-            <span>Grafik & Tren</span>
+            <span>{lang === "en" ? "Charts & Trends" : "Grafik & Tren"}</span>
           </button>
           <button
             type="button"
@@ -277,34 +280,34 @@ export default function DashboardShell({
             <span>Reports</span>
           </button>
 
-          <span className="m-nav-group">PERANGKAT & TIM</span>
+          <span className="m-nav-group">{lang === "en" ? "DEVICES & TEAM" : "PERANGKAT & TIM"}</span>
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/devices" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Daftar Perangkat", e.currentTarget)}
+            onMouseEnter={(e) => moveOrb(lang === "en" ? "Devices" : "Daftar Perangkat", e.currentTarget)}
             onClick={() => navigateTo("/dashboard/devices")}
           >
             <Radio size={17} />
-            <span>Daftar Perangkat</span>
+            <span>{lang === "en" ? "Devices" : "Daftar Perangkat"}</span>
           </button>
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/equipment" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Perangkat & Sensor", e.currentTarget)}
+            onMouseEnter={(e) => moveOrb(lang === "en" ? "Hardware & Sensors" : "Perangkat & Sensor", e.currentTarget)}
             onClick={() => navigateTo("/dashboard/equipment")}
           >
             <Cpu size={17} />
-            <span>Perangkat & Sensor</span>
+            <span>{lang === "en" ? "Hardware & Sensors" : "Perangkat & Sensor"}</span>
           </button>
           {isAdmin && (
             <button
               type="button"
               className={`m-nav-link m-rail-btn ${pathname === "/dashboard/integration" ? "active" : ""}`}
-              onMouseEnter={(e) => moveOrb("Integrasi ESP32", e.currentTarget)}
+              onMouseEnter={(e) => moveOrb(lang === "en" ? "ESP32 Integration" : "Integrasi ESP32", e.currentTarget)}
               onClick={() => navigateTo("/dashboard/integration")}
             >
               <Cable size={17} />
-              <span>Integrasi ESP32</span>
+              <span>{lang === "en" ? "ESP32 Integration" : "Integrasi ESP32"}</span>
             </button>
           )}
           <button
@@ -319,34 +322,34 @@ export default function DashboardShell({
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/users" ? "active" : ""}`}
-            onMouseEnter={(e) => moveOrb("Pengguna", e.currentTarget)}
+            onMouseEnter={(e) => moveOrb(lang === "en" ? "Users" : "Pengguna", e.currentTarget)}
             onClick={() => navigateTo("/dashboard/users")}
           >
             <Users size={17} />
-            <span>Pengguna</span>
+            <span>{lang === "en" ? "Users" : "Pengguna"}</span>
           </button>
           {isAdmin && (
             <button
               type="button"
               className={`m-nav-link m-rail-btn ${pathname === "/dashboard/settings" ? "active" : ""}`}
-              onMouseEnter={(e) => moveOrb("Pengaturan", e.currentTarget)}
+              onMouseEnter={(e) => moveOrb(lang === "en" ? "Settings" : "Pengaturan", e.currentTarget)}
               onClick={() => navigateTo("/dashboard/settings")}
             >
               <Settings size={17} />
-              <span>Pengaturan</span>
+              <span>{lang === "en" ? "Settings" : "Pengaturan"}</span>
             </button>
           )}
           <button
             type="button"
             className="m-nav-link m-rail-btn"
-            onMouseEnter={(e) => moveOrb("Buku Panduan", e.currentTarget)}
+            onMouseEnter={(e) => moveOrb(lang === "en" ? "User Manual" : "Buku Panduan", e.currentTarget)}
             onClick={() => {
               hideOrb();
               window.open("/manual-penggunaan.pdf", "_blank", "noopener,noreferrer");
             }}
           >
             <BookOpen size={17} />
-            <span>Buku Panduan</span>
+            <span>{lang === "en" ? "User Manual" : "Buku Panduan"}</span>
           </button>
         </nav>
 
@@ -445,6 +448,17 @@ export default function DashboardShell({
               </>
             )}
             {actions}
+            <button
+              type="button"
+              className="m-lang-toggle m-lang-topbar"
+              onClick={() => setLang(lang === "id" ? "en" : "id")}
+              title={lang === "id" ? "Switch to English" : "Ganti ke Bahasa Indonesia"}
+            >
+              <Globe size={12} />
+              <span className={lang === "id" ? "active" : ""}>ID</span>
+              <i>/</i>
+              <span className={lang === "en" ? "active" : ""}>EN</span>
+            </button>
             <ThemeToggle />
           </div>
         </header>

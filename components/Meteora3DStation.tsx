@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import type { AppLang } from "@/lib/i18n/useLang";
 
 type Vec3 = [number, number, number];
 
@@ -10,6 +11,71 @@ interface Face3D {
   alpha?: number;
   emissive?: number;
 }
+
+type PartId = "anemometer" | "sht_uv" | "wind_vane" | "enclosure" | "tripod";
+
+interface ProjectedHotspot {
+  id: PartId;
+  sx: number;
+  sy: number;
+  radius: number;
+}
+
+const PART_INFO: Record<
+  PartId,
+  { id: { title: string; desc: string }; en: { title: string; desc: string } }
+> = {
+  anemometer: {
+    id: {
+      title: "3-Cup Anemometer",
+      desc: "Mengukur kecepatan angin real-time via pulsa optik/Hall (GPIO 27).",
+    },
+    en: {
+      title: "3-Cup Anemometer",
+      desc: "Measures real-time wind speed via high-precision pulse interrupts (GPIO 27).",
+    },
+  },
+  sht_uv: {
+    id: {
+      title: "SHT31 & GUVA-S12SD (Terintegrasi)",
+      desc: "Pelindung radiasi terpadu untuk suhu udara, kelembapan (I²C), dan indeks UV.",
+    },
+    en: {
+      title: "Integrated SHT31 & UV Shield",
+      desc: "Unified Stevenson radiation shield housing temperature, humidity & UV index.",
+    },
+  },
+  wind_vane: {
+    id: {
+      title: "Wind Vane 360°",
+      desc: "Mendeteksi 16 arah mata angin presisi secara digital melalui UART1.",
+    },
+    en: {
+      title: "360° Wind Vane",
+      desc: "Tracks 16-point compass wind direction digitally over UART1.",
+    },
+  },
+  enclosure: {
+    id: {
+      title: "Box ESP32 · GPS Internal · 3 LED",
+      desc: "Kontroler ESP32, baterai 2S Li-Ion, GPS NEO-M8N internal & 3 LED status (Power, Wi-Fi, Status).",
+    },
+    en: {
+      title: "ESP32 Core · Internal GPS · 3 LEDs",
+      desc: "ESP32 MCU, 2S Li-Ion battery, internal NEO-M8N GPS & 3 status LEDs (Power, Wi-Fi, Status).",
+    },
+  },
+  tripod: {
+    id: {
+      title: "Tripod Portabel Full-Black",
+      desc: "Rangka aluminium hitam matte kokoh & lipat, mudah dipasang di berbagai lokasi.",
+    },
+    en: {
+      title: "Matte-Black Portable Tripod",
+      desc: "Rigid anodized matte-black aluminum frame designed for rapid field deployment.",
+    },
+  },
+};
 
 function rotatePoint(p: Vec3, yaw: number, pitch: number): Vec3 {
   const cy = Math.cos(yaw);
@@ -119,20 +185,27 @@ function addCylinder(
       emissive,
     });
   }
-  faces.push({ pts: [...ring1].reverse(), color, emissive });
-  faces.push({ pts: ring2, color, emissive });
+  faces.push({ pts: ring1, color, emissive });
+  faces.push({ pts: [...ring2].reverse(), color, emissive });
 }
 
-export default function Meteora3DStation() {
+export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hotspotsRef = useRef<ProjectedHotspot[]>([]);
+  const [hovered, setHovered] = useState<{
+    id: PartId;
+    x: number;
+    y: number;
+  } | null>(null);
+
   const stateRef = useRef({
-    yaw: 0.42,
+    yaw: -0.45,
     pitch: 0.14,
-    velYaw: 0.0045,
-    velPitch: 0,
     dragging: false,
     lastX: 0,
     lastY: 0,
+    velYaw: 0.0045,
+    velPitch: 0,
   });
 
   useEffect(() => {
@@ -160,18 +233,24 @@ export default function Meteora3DStation() {
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
-    const lightDir: Vec3 = [0.48, -0.62, 0.62];
+    const lightDir: Vec3 = [0.46, -0.62, 0.64];
     const lLen = Math.hypot(lightDir[0], lightDir[1], lightDir[2]);
     lightDir[0] /= lLen;
     lightDir[1] /= lLen;
     lightDir[2] /= lLen;
+
+    // Full Matte-Black / Obsidian Anodized Palette
+    const matteBlack: [number, number, number] = [26, 30, 36];
+    const satinCharcoal: [number, number, number] = [38, 44, 52];
+    const obsidianDark: [number, number, number] = [18, 21, 26];
+    const anodizedTrim: [number, number, number] = [52, 60, 70];
+    const shieldBlack: [number, number, number] = [34, 40, 48];
 
     const render = (now: number) => {
       if (!isVisible) {
         raf = 0;
         return;
       }
-      // Delta-time normalized to 60Hz baseline so 60Hz, 120Hz, 144Hz & 240Hz run at native FPS with identical physics
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
       const dt60 = dtSec * 60;
@@ -194,173 +273,191 @@ export default function Meteora3DStation() {
 
       const faces: Face3D[] = [];
 
-      // 1. Tripod 3 Angled Aluminum Legs
-      const legCol: [number, number, number] = [100, 122, 148];
-      const footCol: [number, number, number] = [38, 52, 70];
+      // 1. Tripod 3 Angled Matte-Black Aluminum Legs
       for (let i = 0; i < 3; i++) {
         const ang = (i * Math.PI * 2) / 3 + Math.PI / 6;
         const foot: Vec3 = [Math.cos(ang) * 86, 144, Math.sin(ang) * 86];
-        addCylinder(faces, [0, 72, 0], foot, 5.0, 8, legCol);
-        addCylinder(faces, foot, [foot[0], foot[1] + 6, foot[2]], 7.2, 8, footCol);
+        addCylinder(faces, [0, 72, 0], foot, 5.0, 8, satinCharcoal);
+        addCylinder(faces, foot, [foot[0], foot[1] + 6, foot[2]], 7.2, 8, obsidianDark);
       }
-      addCylinder(faces, [0, 60, 0], [0, 84, 0], 13.5, 12, [45, 62, 82]);
+      addCylinder(faces, [0, 60, 0], [0, 84, 0], 13.5, 12, matteBlack);
 
-      // 2. Main Vertical Mast
-      addCylinder(faces, [0, -96, 0], [0, 80, 0], 7.2, 12, [76, 98, 122]);
+      // 2. Main Vertical Mast (Anodized Black)
+      addCylinder(faces, [0, -96, 0], [0, 80, 0], 7.2, 12, satinCharcoal);
 
-      // 3. Horizontal Crossbar Arm
-      addCylinder(faces, [-90, -86, 0], [90, -86, 0], 5.5, 10, [118, 140, 165]);
-      addBox(faces, 0, -86, 0, 20, 16, 20, [44, 62, 84]);
+      // 3. Horizontal Crossbar Arm (Anodized Black)
+      addCylinder(faces, [-90, -86, 0], [90, -86, 0], 5.5, 10, anodizedTrim);
+      addBox(faces, 0, -86, 0, 20, 16, 20, matteBlack);
 
-      // 4. Waterproof ESP32 Enclosure (GPS internal inside box, NO green OLED screen!)
-      // Main body + slightly recessed front lid
-      addBox(faces, 0, 6, 16, 50, 68, 28, [38, 54, 74]);
-      addBox(faces, 0, 6, 30.5, 44, 62, 2.5, [48, 66, 88]);
-
-      // 3 Circular Panel LEDs positioned slightly lower on the front lid (Power, Wi-Fi, Status)
-      // LED 1 (Power): Solid bright emerald green
-      const ledY = 23;
-      addCylinder(faces, [-12, ledY, 31.8], [-12, ledY, 34.4], 3.4, 10, [34, 197, 94], 0.95);
-      // LED 2 (Wi-Fi): Smooth breathing/blinking cyan-blue
-      const wifiBlink = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.6));
-      addCylinder(
-        faces,
-        [0, ledY, 31.8],
-        [0, ledY, 34.4],
-        3.4,
-        10,
-        [Math.round(35 + 25 * wifiBlink), Math.round(135 + 80 * wifiBlink), Math.round(190 + 65 * wifiBlink)],
-        wifiBlink * 0.95
-      );
-      // LED 3 (Activity/Error): Subtle periodic pulse amber/green
-      const actBlink = Math.sin(t * 1.4) > 0.65 ? 1.0 : 0.22;
-      addCylinder(
-        faces,
-        [12, ledY, 31.8],
-        [12, ledY, 34.4],
-        3.4,
-        10,
-        [Math.round(180 * actBlink + 45), Math.round(145 * actBlink + 40), Math.round(30 * actBlink + 25)],
-        actBlink * 0.85
-      );
-
-      // 5. Integrated SHT31 + GUVA UV Sensor inside White Stevenson Radiation Shield (Left Arm)
-      addCylinder(faces, [-74, -86, 0], [-74, -124, 0], 4, 8, [148, 163, 184]);
-      for (let p = 0; p < 5; p++) {
-        const py = -96 - p * 7.5;
-        addCylinder(
-          faces,
-          [-74, py, 0],
-          [-74, py - 3.4, 0],
-          20 - (p === 4 ? 2.5 : 0),
-          14,
-          [235, 242, 249],
-          0.1
-        );
+      // 4. SHT31 + Integrated UV Sensor in Matte-Black Radiation Shield (Left)
+      addCylinder(faces, [-74, -138, 0], [-74, -84, 0], 4.8, 8, satinCharcoal);
+      for (let plate = 0; plate < 5; plate++) {
+        const py = -133 + plate * 9.5;
+        addCylinder(faces, [-74, py, 0], [-74, py + 4.4, 0], 22, 12, shieldBlack);
       }
-      // Integrated UV quartz window dome right on top of the white Stevenson cover
-      addCylinder(faces, [-74, -130, 0], [-74, -135, 0], 7.5, 12, [196, 181, 253], 0.35);
+      // Top cap + integrated dark-smoked UV optical dome on top of shield
+      addCylinder(faces, [-74, -141, 0], [-74, -136, 0], 16, 12, anodizedTrim);
+      addCylinder(faces, [-74, -146, 0], [-74, -141, 0], 8.5, 10, [48, 64, 84], 0.14);
 
-      // 6. Spinning 3-Cup 3D Anemometer (Top Center Mast — fully visible inside frame!)
-      addCylinder(faces, [0, -96, 0], [0, -132, 0], 4.6, 10, [148, 163, 184]);
-      addCylinder(faces, [0, -129, 0], [0, -139, 0], 9.5, 12, [56, 189, 248], 0.28);
-      const spinAng = t * 1.9;
-      for (let c = 0; c < 3; c++) {
-        const a = spinAng + (c * Math.PI * 2) / 3;
+      // 5. 3-Cup Anemometer (Top Center, spinning smoothly)
+      addCylinder(faces, [0, -146, 0], [0, -94, 0], 4.4, 8, satinCharcoal);
+      addCylinder(faces, [0, -152, 0], [0, -142, 0], 10, 10, matteBlack);
+      const spin = t * 1.45;
+      for (let i = 0; i < 3; i++) {
+        const a = spin + (i * Math.PI * 2) / 3;
         const tipX = Math.cos(a) * 35;
         const tipZ = Math.sin(a) * 35;
-        addCylinder(faces, [0, -134, 0], [tipX, -134, tipZ], 2.1, 6, [186, 204, 224]);
-        const tx = -Math.sin(a) * 5.5;
-        const tz = Math.cos(a) * 5.5;
+        addCylinder(faces, [0, -147, 0], [tipX, -147, tipZ], 2.1, 6, anodizedTrim);
         addCylinder(
           faces,
-          [tipX - tx, -134, tipZ - tz],
-          [tipX + tx, -134, tipZ + tz],
-          9.0,
-          10,
-          [42, 60, 82]
+          [tipX, -154, tipZ],
+          [tipX, -140, tipZ],
+          8.5,
+          8,
+          matteBlack
         );
       }
 
-      // 7. Hanging 3D Wind Vane (Right Arm)
-      addCylinder(faces, [74, -86, 0], [74, -58, 0], 3.8, 8, [148, 163, 184]);
-      addCylinder(faces, [74, -58, 0], [74, -44, 0], 10.5, 12, [45, 64, 86]);
-      const vaneAng = Math.sin(t * 0.55) * 0.65 + 0.4;
+      // 6. Wind Vane Assembly (Right, gently oscillating)
+      addCylinder(faces, [72, -84, 0], [72, -46, 0], 3.8, 8, satinCharcoal);
+      addCylinder(faces, [72, -48, 0], [72, -32, 0], 11.5, 10, matteBlack);
+      const vaneAng = Math.sin(t * 0.45) * 0.65;
       const vx = Math.cos(vaneAng);
       const vz = Math.sin(vaneAng);
+      const vStart: Vec3 = [72 - vx * 24, -27, -vz * 24];
+      const vEnd: Vec3 = [72 + vx * 34, -27, vz * 34];
+      addCylinder(faces, vStart, vEnd, 2.3, 6, anodizedTrim);
+      // Matte-black aerodynamic tail fin
+      const finBase: Vec3 = [72 + vx * 16, -27, vz * 16];
+      const finTip: Vec3 = [72 + vx * 36, -27, vz * 36];
+      faces.push({
+        pts: [
+          [finBase[0], finBase[1] - 4, finBase[2]],
+          [finTip[0], finTip[1] - 11, finTip[2]],
+          [finTip[0], finTip[1] + 15, finTip[2]],
+          [finBase[0], finBase[1] + 5, finBase[2]],
+        ],
+        color: satinCharcoal,
+      });
+      // Matte-black nose counterweight
       addCylinder(
         faces,
-        [74 - vx * 22, -40, -vz * 22],
-        [74 + vx * 32, -40, vz * 32],
-        2.2,
-        6,
-        [203, 213, 225]
-      );
-      addCylinder(
-        faces,
-        [74 - vx * 20, -40, -vz * 20],
-        [74 - vx * 28, -40, -vz * 28],
-        5.2,
+        [vStart[0] - vx * 6, -27, vStart[2] - vz * 6],
+        vStart,
+        5.5,
         8,
-        [52, 211, 153],
-        0.25
+        anodizedTrim
       );
-      const tailA: Vec3 = [74 + vx * 14, -40, vz * 14];
-      const tailB: Vec3 = [74 + vx * 35, -46, vz * 35];
-      const tailC: Vec3 = [74 + vx * 33, -16, vz * 33];
-      const tailD: Vec3 = [74 + vx * 16, -28, vz * 16];
-      faces.push({ pts: [tailA, tailB, tailC, tailD], color: [34, 197, 94], emissive: 0.15 });
-      faces.push({ pts: [tailD, tailC, tailB, tailA], color: [22, 163, 74], emissive: 0.12 });
 
-      // Soft ground shadow
-      const shadowGrad = ctx.createRadialGradient(w / 2, h * 0.87, 6, w / 2, h * 0.87, 110);
-      shadowGrad.addColorStop(0, "rgba(2, 12, 24, 0.52)");
-      shadowGrad.addColorStop(1, "rgba(2, 12, 24, 0)");
-      ctx.fillStyle = shadowGrad;
-      ctx.beginPath();
-      ctx.ellipse(w / 2, h * 0.87, 110, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // 7. Full-Black Weatherproof Enclosure Box (ESP32 + Internal GPS + 2S Battery)
+      addBox(faces, 0, 12, 8, 52, 74, 34, obsidianDark);
+      addBox(faces, 0, 12, 25.5, 46, 68, 2.5, matteBlack);
+      // Subtle recessed front lid accent line
+      addBox(faces, 0, -4, 27.0, 32, 1.5, 1.0, anodizedTrim);
 
-      // Perspective projection centered cleanly so top anemometer never clips
-      const fov = 560;
+      // 3 Circular Status LEDs positioned lower on the front lid (animated)
+      const wifiGlow = 0.55 + 0.45 * Math.sin(t * 2.6);
+      const statPulse = Math.sin(t * 1.65) > 0.25 ? 1.0 : 0.28;
+      // LED 1 (Left): Power — Solid bright green
+      addCylinder(faces, [-13, 30, 26.8], [-13, 30, 29.0], 4.2, 10, [16, 18, 22]);
+      addCylinder(faces, [-13, 30, 28.4], [-13, 30, 30.0], 3.1, 10, [34, 211, 102], 0.92);
+      // LED 2 (Center): Wi-Fi — Smooth cyan breathing
+      addCylinder(faces, [0, 30, 26.8], [0, 30, 29.0], 4.2, 10, [16, 18, 22]);
+      addCylinder(
+        faces,
+        [0, 30, 28.4],
+        [0, 30, 30.0],
+        3.1,
+        10,
+        [
+          Math.round(28 + 28 * wifiGlow),
+          Math.round(130 + 75 * wifiGlow),
+          Math.round(205 + 50 * wifiGlow),
+        ],
+        0.38 + 0.58 * wifiGlow
+      );
+      // LED 3 (Right): Activity / Status — Amber pulse
+      addCylinder(faces, [13, 30, 26.8], [13, 30, 29.0], 4.2, 10, [16, 18, 22]);
+      addCylinder(
+        faces,
+        [13, 30, 28.4],
+        [13, 30, 30.0],
+        3.1,
+        10,
+        [
+          Math.round(160 + 95 * statPulse),
+          Math.round(115 + 85 * statPulse),
+          Math.round(20 + 28 * statPulse),
+        ],
+        0.22 + 0.72 * statPulse
+      );
+
+      // Perspective projection & Painter's Z-sort
+      const fov = 470;
       const camZ = 455;
-      const scale = Math.min(w, h) / 415;
       const cx = w / 2;
       const cy = h * 0.53;
 
+      const projectPt = (pt: Vec3): [number, number] => {
+        const rp = rotatePoint(pt, st.yaw, st.pitch);
+        const scale = fov / Math.max(80, camZ - rp[2]);
+        return [cx + rp[0] * scale, cy + rp[1] * scale];
+      };
+
+      // Update projected interactive hotspots for hover tooltips
+      const hotspotCenters: Array<{ id: PartId; pos: Vec3; r: number }> = [
+        { id: "anemometer", pos: [0, -145, 0], r: 44 },
+        { id: "sht_uv", pos: [-74, -116, 0], r: 38 },
+        { id: "wind_vane", pos: [72, -36, 0], r: 42 },
+        { id: "enclosure", pos: [0, 12, 16], r: 44 },
+        { id: "tripod", pos: [0, 110, 0], r: 54 },
+      ];
+      hotspotsRef.current = hotspotCenters.map((hc) => {
+        const [sx, sy] = projectPt(hc.pos);
+        return { id: hc.id, sx, sy, radius: hc.r };
+      });
+
       const projected = faces.map((f) => {
-        const rPts = f.pts.map((p) => rotatePoint(p, st.yaw, st.pitch));
+        const rPts = f.pts.map((pt) => rotatePoint(pt, st.yaw, st.pitch));
         let avgZ = 0;
-        for (const rp of rPts) avgZ += rp[2];
+        for (const p of rPts) avgZ += p[2];
         avgZ /= rPts.length;
 
-        const a = rPts[0];
-        const b = rPts[1];
-        const c = rPts[2];
-        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-        const vx2 = c[0] - a[0], vy2 = c[1] - a[1], vz2 = c[2] - a[2];
-        let nx = uy * vz2 - uz * vy2;
-        let ny = uz * vx2 - ux * vz2;
-        let nz = ux * vy2 - uy * vx2;
+        const e1x = rPts[1][0] - rPts[0][0];
+        const e1y = rPts[1][1] - rPts[0][1];
+        const e1z = rPts[1][2] - rPts[0][2];
+        const e2x = rPts[2][0] - rPts[0][0];
+        const e2y = rPts[2][1] - rPts[0][1];
+        const e2z = rPts[2][2] - rPts[0][2];
+        let nx = e1y * e2z - e1z * e2y;
+        let ny = e1z * e2x - e1x * e2z;
+        let nz = e1x * e2y - e1y * e2x;
         const nLen = Math.hypot(nx, ny, nz) || 1;
         nx /= nLen;
         ny /= nLen;
         nz /= nLen;
 
-        const diff = Math.abs(nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]);
-        const shade = Math.min(1.22, 0.34 + diff * 0.78 + (f.emissive ?? 0));
+        const diff = Math.abs(
+          nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]
+        );
+        // Subtle sky-cyan rim sheen on matte-black faces so 3D form pops cleanly
+        const shade = f.emissive
+          ? Math.min(1.25, 0.52 + diff * 0.48 + f.emissive * 0.55)
+          : 0.45 + diff * 0.85;
 
-        const screenPts = rPts.map((rp) => {
-          const persp = (fov / (camZ - rp[2])) * scale;
-          return [cx + rp[0] * persp, cy + rp[1] * persp] as [number, number];
+        const screenPts: Array<[number, number]> = rPts.map((p) => {
+          const scale = fov / Math.max(80, camZ - p[2]);
+          return [cx + p[0] * scale, cy + p[1] * scale];
         });
+
+        const rimBoost = f.emissive ? 0 : Math.max(0, diff - 0.55) * 34;
 
         return {
           z: avgZ,
           screenPts,
-          r: Math.min(255, Math.round(f.color[0] * shade)),
-          g: Math.min(255, Math.round(f.color[1] * shade)),
-          b: Math.min(255, Math.round(f.color[2] * shade)),
+          r: Math.min(255, Math.round(f.color[0] * shade + rimBoost * 0.55)),
+          g: Math.min(255, Math.round(f.color[1] * shade + rimBoost * 0.8)),
+          b: Math.min(255, Math.round(f.color[2] * shade + rimBoost)),
           alpha: f.alpha ?? 1,
         };
       });
@@ -376,8 +473,8 @@ export default function Meteora3DStation() {
         ctx.closePath();
         ctx.fillStyle = `rgba(${pf.r}, ${pf.g}, ${pf.b}, ${pf.alpha})`;
         ctx.fill();
-        ctx.strokeStyle = `rgba(${Math.min(255, pf.r + 18)}, ${Math.min(255, pf.g + 18)}, ${Math.min(255, pf.b + 18)}, 0.2)`;
-        ctx.lineWidth = 0.55;
+        ctx.strokeStyle = `rgba(${Math.min(255, pf.r + 30)}, ${Math.min(255, pf.g + 38)}, ${Math.min(255, pf.b + 48)}, 0.28)`;
+        ctx.lineWidth = 0.6;
         ctx.stroke();
       }
 
@@ -405,6 +502,24 @@ export default function Meteora3DStation() {
     };
   }, []);
 
+  function detectHover(clientX: number, clientY: number, el: HTMLCanvasElement) {
+    const rect = el.getBoundingClientRect();
+    const lx = clientX - rect.left;
+    const ly = clientY - rect.top;
+    let best: { id: PartId; dist: number } | null = null;
+    for (const hs of hotspotsRef.current) {
+      const dist = Math.hypot(lx - hs.sx, ly - hs.sy);
+      if (dist <= hs.radius && (!best || dist < best.dist)) {
+        best = { id: hs.id, dist };
+      }
+    }
+    if (best) {
+      setHovered({ id: best.id, x: lx, y: ly });
+    } else if (hovered) {
+      setHovered(null);
+    }
+  }
+
   function onPointerDown(e: PointerEvent<HTMLCanvasElement>) {
     const st = stateRef.current;
     st.dragging = true;
@@ -412,20 +527,24 @@ export default function Meteora3DStation() {
     st.lastY = e.clientY;
     st.velYaw = 0;
     st.velPitch = 0;
+    setHovered(null);
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
   function onPointerMove(e: PointerEvent<HTMLCanvasElement>) {
     const st = stateRef.current;
-    if (!st.dragging) return;
+    if (!st.dragging) {
+      detectHover(e.clientX, e.clientY, e.currentTarget);
+      return;
+    }
     const dx = e.clientX - st.lastX;
     const dy = e.clientY - st.lastY;
     st.lastX = e.clientX;
     st.lastY = e.clientY;
-    st.yaw += dx * 0.012;
-    st.pitch = Math.max(-0.52, Math.min(0.52, st.pitch + dy * 0.01));
-    st.velYaw = dx * 0.008;
-    st.velPitch = dy * 0.006;
+    st.yaw += dx * 0.011;
+    st.pitch = Math.max(-0.52, Math.min(0.52, st.pitch + dy * 0.008));
+    st.velYaw = dx * 0.003;
+    st.velPitch = dy * 0.002;
   }
 
   function onPointerUp(e: PointerEvent<HTMLCanvasElement>) {
@@ -433,9 +552,11 @@ export default function Meteora3DStation() {
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // ignore
+      // ignore if already released
     }
   }
+
+  const activeTip = hovered ? PART_INFO[hovered.id][lang] : null;
 
   return (
     <div className="m3d-pure-wrap">
@@ -446,8 +567,26 @@ export default function Meteora3DStation() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        aria-label="Model 3D Interaktif Stasiun Cuaca Portabel METEORA"
+        onPointerLeave={() => setHovered(null)}
+        aria-label={
+          lang === "en"
+            ? "Interactive 3D Model of METEORA Portable Weather Station (drag to rotate, hover sensors for details)"
+            : "Model 3D Interaktif Stasiun Cuaca Portabel METEORA (geser untuk memutar, arahkan kursor ke sensor untuk detail)"
+        }
       />
+      {hovered && activeTip && (
+        <div
+          className="m3d-hover-tooltip"
+          style={{
+            left: `${Math.min(280, Math.max(16, hovered.x + 16))}px`,
+            top: `${Math.max(12, hovered.y - 18)}px`,
+          }}
+          role="status"
+        >
+          <strong>{activeTip.title}</strong>
+          <span>{activeTip.desc}</span>
+        </div>
+      )}
     </div>
   );
 }

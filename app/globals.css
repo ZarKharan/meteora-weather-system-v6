@@ -7287,3 +7287,278 @@ html:not([data-theme="dark"]) .m-wifi-off-btn {
   align-items: center;
   gap: 6px;
 }
+
+/* ==========================================================================
+   Unified Dashboard-Matched Landing Palette (Deep Navy + Atmospheric Sky-Cyan)
+   + Interactive 3D Hover Tooltip + ID/EN Language Toggle
+   ========================================================================== */
+
+.landing .hero-section {
+  background: #071422 !important;
+}
+
+.landing .hero-backdrop {
+  background:
+    radial-gradient(ellipse at 74% 44%, rgba(56, 189, 248, 0.22) 0%, rgba(14, 116, 144, 0.14) 24%, transparent 54%),
+    radial-gradient(ellipse at 18% 8%, rgba(2, 132, 199, 0.22) 0%, transparent 48%),
+    linear-gradient(125deg, #06101c 0%, #0b1b2d 52%, #0e2438 100%) !important;
+}
+
+.landing .hero-section::after {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 25, 41, 0) 0%,
+    rgba(10, 25, 41, 0.55) 52%,
+    #0a1929 100%
+  ) !important;
+}
+
+.landing .eyebrow {
+  color: #7dd3fc !important;
+}
+
+.landing .eyebrow-dot {
+  background: #38bdf8 !important;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.75) !important;
+}
+
+.landing .hero-copy h1 em,
+.landing .cta-content h2 em {
+  color: #7dd3fc !important;
+}
+
+.landing .btn-primary {
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 12px 28px rgba(2, 132, 199, 0.34) !important;
+  border-color: transparent !important;
+}
+
+.landing .btn-primary:hover {
+  box-shadow: 0 16px 34px rgba(56, 189, 248, 0.42) !important;
+}
+
+.landing .btn-ghost {
+  border-color: rgba(125, 211, 252, 0.28) !important;
+  color: #e0f2fe !important;
+}
+
+.landing .btn-ghost:hover {
+  border-color: rgba(125, 211, 252, 0.6) !important;
+  background: rgba(56, 189, 248, 0.1) !important;
+}
+
+.landing .nav-cta {
+  border-color: rgba(125, 211, 252, 0.32) !important;
+  background: rgba(13, 29, 46, 0.78) !important;
+  color: #e0f2fe !important;
+}
+
+.landing .nav-cta:hover {
+  border-color: rgba(56, 189, 248, 0.65) !important;
+  background: rgba(2, 132, 199, 0.24) !important;
+}
+
+.landing .ticker {
+  background: linear-gradient(180deg, #0a1929 0%, #0d2033 100%) !important;
+  color: #bae6fd !important;
+}
+
+.landing .ticker i {
+  color: #38bdf8 !important;
+}
+
+.landing .about-section {
+  background: linear-gradient(
+    180deg,
+    #0d2033 0px,
+    #152d44 34px,
+    #25445f 76px,
+    #466984 118px,
+    #7b9ab3 160px,
+    #b6cade 202px,
+    #dfebf4 240px,
+    #f1f7fb 276px,
+    #f4f8fc 312px,
+    #f4f8fc 100%
+  ) !important;
+}
+
+.landing .about-section .section-kicker,
+.landing .field-section .section-kicker,
+.landing .solutions-section .section-kicker,
+.landing .workflow-section .section-kicker,
+.landing .text-link,
+.landing .about-section h2 em,
+.landing .field-section h2 em,
+.landing .solutions-section h2 em,
+.landing .workflow-section h2 em {
+  color: #0284c7 !important;
+}
+
+.landing .about-banner {
+  background: linear-gradient(135deg, #0b1b2d 0%, #122940 58%, #0c2238 100%) !important;
+  border: 1px solid rgba(125, 211, 252, 0.16) !important;
+}
+
+.landing .about-banner .banner-text span,
+.landing .about-banner .banner-coordinate {
+  color: #7dd3fc !important;
+}
+
+.landing .about-banner .banner-ring {
+  border-color: rgba(56, 189, 248, 0.28) !important;
+}
+
+.landing .step-number {
+  border-color: rgba(2, 132, 199, 0.35) !important;
+  color: #0284c7 !important;
+}
+
+.landing .feature-top svg,
+.landing .sensor-strip-title,
+.landing .sensor-chip svg {
+  color: #0284c7 !important;
+}
+
+.landing .workflow-section {
+  background: linear-gradient(
+    180deg,
+    #f1f6f9 0%,
+    #f4f8fc 58%,
+    #e5eff7 68%,
+    #c6daea 76%,
+    #8aaac4 83%,
+    #4b6e8a 89%,
+    #1f3950 95%,
+    #0b1c2d 100%
+  ) !important;
+}
+
+.landing .cta-section {
+  background: linear-gradient(
+    180deg,
+    #0b1c2d 0%,
+    #091726 45%,
+    #071320 78%,
+    #050e18 100%
+  ) !important;
+}
+
+.landing .cta-glow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(56, 189, 248, 0.2) 0%,
+    rgba(2, 132, 199, 0.08) 44%,
+    rgba(7, 19, 32, 0) 72%
+  ) !important;
+}
+
+.landing .cta-content .section-kicker,
+.landing .cta-mark span,
+.landing .cta-actions .manual-cta-link {
+  color: #7dd3fc !important;
+}
+
+.landing .cta-actions .manual-cta-link {
+  border-bottom-color: rgba(125, 211, 252, 0.4) !important;
+}
+
+.landing .site-footer {
+  background: linear-gradient(180deg, #050e18 0%, #030911 100%) !important;
+}
+
+.landing .footer-status {
+  color: #7dd3fc !important;
+}
+
+.landing .live-dot {
+  background: #38bdf8 !important;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.8) !important;
+}
+
+/* Interactive 3D Hover Tooltip */
+.m3d-pure-wrap {
+  position: relative;
+}
+
+.m3d-hover-tooltip {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  max-width: 230px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(10, 22, 36, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 14px 32px rgba(2, 8, 23, 0.55);
+  color: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.m3d-hover-tooltip strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  line-height: 1.25;
+}
+
+.m3d-hover-tooltip span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(226, 232, 240, 0.86);
+}
+
+/* Compact ID / EN Language Switcher */
+.landing-nav-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.m-lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background: rgba(13, 29, 46, 0.72);
+  color: rgba(203, 213, 225, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.m-lang-toggle:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.m-lang-toggle i {
+  font-style: normal;
+  opacity: 0.4;
+}
+
+.m-lang-toggle span.active {
+  color: #38bdf8;
+}
+
+.m-lang-topbar {
+  height: 32px;
+  padding: 0 9px;
+}
+
+html:not([data-theme="dark"]) .m-lang-topbar {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #475569;
+}
+
+html:not([data-theme="dark"]) .m-lang-topbar span.active {
+  color: #0284c7;
+}
