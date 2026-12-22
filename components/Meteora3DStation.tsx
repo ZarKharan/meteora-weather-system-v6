@@ -239,12 +239,12 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
     lightDir[1] /= lLen;
     lightDir[2] /= lLen;
 
-    // Full Matte-Black / Obsidian Anodized Palette
-    const matteBlack: [number, number, number] = [26, 30, 36];
-    const satinCharcoal: [number, number, number] = [38, 44, 52];
-    const obsidianDark: [number, number, number] = [18, 21, 26];
-    const anodizedTrim: [number, number, number] = [52, 60, 70];
-    const shieldBlack: [number, number, number] = [34, 40, 48];
+    // Full Matte-Black / Obsidian Anodized Palette with studio readability
+    const matteBlack: [number, number, number] = [34, 40, 48];
+    const satinCharcoal: [number, number, number] = [50, 58, 70];
+    const obsidianDark: [number, number, number] = [24, 29, 36];
+    const anodizedTrim: [number, number, number] = [74, 86, 102];
+    const shieldBlack: [number, number, number] = [44, 52, 64];
 
     const render = (now: number) => {
       if (!isVisible) {
@@ -450,13 +450,13 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
           return [cx + p[0] * scale, cy + p[1] * scale];
         });
 
-        const rimBoost = f.emissive ? 0 : Math.max(0, diff - 0.55) * 34;
+        const rimBoost = f.emissive ? 0 : Math.max(0, diff - 0.42) * 52;
 
         return {
           z: avgZ,
           screenPts,
-          r: Math.min(255, Math.round(f.color[0] * shade + rimBoost * 0.55)),
-          g: Math.min(255, Math.round(f.color[1] * shade + rimBoost * 0.8)),
+          r: Math.min(255, Math.round(f.color[0] * shade + rimBoost * 0.65)),
+          g: Math.min(255, Math.round(f.color[1] * shade + rimBoost * 0.85)),
           b: Math.min(255, Math.round(f.color[2] * shade + rimBoost)),
           alpha: f.alpha ?? 1,
         };
@@ -473,8 +473,8 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
         ctx.closePath();
         ctx.fillStyle = `rgba(${pf.r}, ${pf.g}, ${pf.b}, ${pf.alpha})`;
         ctx.fill();
-        ctx.strokeStyle = `rgba(${Math.min(255, pf.r + 30)}, ${Math.min(255, pf.g + 38)}, ${Math.min(255, pf.b + 48)}, 0.28)`;
-        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = `rgba(${Math.min(255, pf.r + 52)}, ${Math.min(255, pf.g + 66)}, ${Math.min(255, pf.b + 84)}, 0.44)`;
+        ctx.lineWidth = 0.75;
         ctx.stroke();
       }
 

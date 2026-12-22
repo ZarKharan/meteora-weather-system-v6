@@ -7693,3 +7693,32 @@ html:not([data-theme="dark"]) .m-lang-topbar span.active {
 .landing .sensor-chip svg {
   color: #38bdf8 !important;
 }
+
+/* Studio Backlight Spotlight behind Full-Black 3D Station so silhouette pops crisply */
+.landing .landing-3d-frame {
+  position: relative;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(125, 211, 252, 0.32) 0%,
+    rgba(56, 189, 248, 0.14) 36%,
+    rgba(14, 116, 144, 0.05) 56%,
+    rgba(7, 20, 34, 0) 72%
+  );
+  border-radius: 50%;
+}
+
+/* Fix leftover emerald-green glow/icon inside Vision banner to Sky-Cyan */
+.landing .about-banner .banner-art {
+  background: radial-gradient(
+    circle at center,
+    rgba(56, 189, 248, 0.24) 0%,
+    rgba(2, 132, 199, 0.1) 42%,
+    transparent 70%
+  ) !important;
+  color: #7dd3fc !important;
+}
+
+.landing .about-banner .banner-art svg {
+  color: #7dd3fc !important;
+  stroke: #7dd3fc !important;
+}
