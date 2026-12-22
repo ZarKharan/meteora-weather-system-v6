@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bot, Database, Sparkles, X } from "lucide-react";
 import AIChat from "@/components/AIChat";
 import DataAssistant from "@/components/DataAssistant";
@@ -28,8 +28,9 @@ export default function FloatingAIAssistant({
 }: FloatingAIAssistantProps) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<FloatingAiTab>("data");
+  const hydratedRef = useRef(false);
 
-  // Restore last open/tab state within the same browser session
+  // Restore last open/tab state within the same browser session without clobbering it on mount
   useEffect(() => {
     try {
       const savedTab = sessionStorage.getItem(TAB_STORAGE_KEY);
@@ -38,10 +39,13 @@ export default function FloatingAIAssistant({
       if (savedOpen === "1") setOpen(true);
     } catch {
       // ignore storage errors
+    } finally {
+      hydratedRef.current = true;
     }
   }, []);
 
   useEffect(() => {
+    if (!hydratedRef.current) return;
     try {
       sessionStorage.setItem(OPEN_STORAGE_KEY, open ? "1" : "0");
       sessionStorage.setItem(TAB_STORAGE_KEY, tab);

@@ -9,7 +9,6 @@ import {
   ChartNoAxesCombined,
   CloudSunRain,
   Cpu,
-  Database,
   FileText,
   GraduationCap,
   LogOut,
@@ -25,9 +24,7 @@ import {
 import ThemeToggle from "@/components/ThemeToggle";
 import { BatteryTopbarPill } from "@/components/BatteryIndicator";
 import WifiControlPopover from "@/components/WifiControlPopover";
-import FloatingAIAssistant, {
-  dispatchOpenFloatingAi,
-} from "@/components/FloatingAIAssistant";
+import FloatingAIAssistant from "@/components/FloatingAIAssistant";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { isAdminAccount } from "@/lib/auth/roles";
 import { useLang } from "@/lib/i18n/useLang";
@@ -255,20 +252,7 @@ export default function DashboardShell({
             <span>Geospatial GPS</span>
           </button>
 
-          <span className="m-nav-group">AI & ANALITIK</span>
-          <button
-            type="button"
-            className="m-nav-link m-rail-btn m-nav-action-btn"
-            onMouseEnter={(e) => moveOrb("AI Data Assistant", e.currentTarget)}
-            onClick={() => {
-              setMobileOpen(false);
-              hideOrb();
-              dispatchOpenFloatingAi("data");
-            }}
-          >
-            <Database size={17} />
-            <span>AI Data Assistant</span>
-          </button>
+          <span className="m-nav-group">REPORTS</span>
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/reports" ? "active" : ""}`}

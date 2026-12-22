@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
+  GripVertical,
   LoaderCircle,
   Lock,
+  Plus,
   PowerOff,
-  Radio,
+  Trash2,
   Wifi,
   WifiOff,
   X,
@@ -49,17 +51,14 @@ export default function WifiControlPopover({
   const [customPass, setCustomPass] = useState("");
   const [showCustom, setShowCustom] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [optimisticState, setOptimisticState] = useState<
     | { mode: "offline" }
     | { mode: "switching"; ssid: string }
     | null
   >(null);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null
-  );
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  // Clear optimistic UI once live telemetry reflects the requested change
   useEffect(() => {
     if (!optimisticState) return;
     if (optimisticState.mode === "offline" && (!online || !wifiConnected)) {
@@ -74,7 +73,6 @@ export default function WifiControlPopover({
     }
   }, [optimisticState, online, wifiConnected, wifiSsid]);
 
-  // Fast 2s poll while a Wi-Fi command is pending so popover status updates right away
   useEffect(() => {
     if (!open || cmdStatus?.status !== "pending") return;
     let alive = true;
@@ -88,7 +86,11 @@ export default function WifiControlPopover({
           { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
         );
         if (!alive || !res.ok) return;
-        const json = (await res.json()) as { command?: CommandStatus | null };
+        const json = (await res.json()) as {
+          presets?: string[];
+          command?: CommandStatus | null;
+        };
+        if (json.presets?.length) setPresets(json.presets);
         if (json.command) setCmdStatus(json.command);
       } catch {
         // ignore transient poll error
@@ -142,7 +144,7 @@ export default function WifiControlPopover({
         setCmdStatus(json.command ?? null);
       })
       .catch(() => {
-        // ignore transient network errors
+        // ignore
       });
     return () => {
       alive = false;
@@ -150,16 +152,16 @@ export default function WifiControlPopover({
   }, [open, deviceId]);
 
   async function sendCommand(payload: {
-    action: "connect_preset" | "connect" | "wifi_off";
+    action: "connect_preset" | "connect" | "wifi_off" | "set_priority";
     ssid?: string;
     password?: string;
+    priority?: string[];
   }) {
     setBusy(true);
-    setFeedback(null);
     try {
       const { data } = await createBrowserSupabase().auth.getSession();
       const token = data.session?.access_token;
-      if (!token) throw new Error("Sesi login berakhir. Silakan masuk ulang.");
+      if (!token) return;
 
       const res = await fetch("/api/device/wifi", {
         method: "POST",
@@ -171,37 +173,48 @@ export default function WifiControlPopover({
       });
       const json = (await res.json()) as {
         ok?: boolean;
+        presets?: string[];
         command?: CommandStatus;
-        error?: string;
       };
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal mengirim perintah Wi-Fi.");
-      }
+      if (!res.ok) return;
+      if (json.presets?.length) setPresets(json.presets);
       if (json.command) setCmdStatus(json.command);
+
       if (payload.action === "wifi_off") {
         setOptimisticState({ mode: "offline" });
-        setFeedback({
-          type: "ok",
-          text: "Disconnected.",
-        });
-      } else {
+      } else if (payload.action === "connect" || payload.action === "connect_preset") {
         setOptimisticState({ mode: "switching", ssid: payload.ssid || "" });
-        setFeedback({
-          type: "ok",
-          text: `Switching to "${payload.ssid}"…`,
-        });
         setCustomSsid("");
         setCustomPass("");
         setShowCustom(false);
+      } else if (payload.action === "set_priority" && payload.priority?.[0]) {
+        if (online && wifiConnected) {
+          setOptimisticState({ mode: "switching", ssid: payload.priority[0] });
+        }
       }
-    } catch (err) {
-      setFeedback({
-        type: "err",
-        text: err instanceof Error ? err.message : "Failed to send command.",
-      });
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleDrop(targetIdx: number) {
+    if (dragIdx === null || dragIdx === targetIdx) {
+      setDragIdx(null);
+      return;
+    }
+    const next = [...presets];
+    const [moved] = next.splice(dragIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    setDragIdx(null);
+    setPresets(next);
+    void sendCommand({ action: "set_priority", priority: next });
+  }
+
+  function handleDeleteSsid(ssidToDelete: string) {
+    if (presets.length <= 1) return;
+    const next = presets.filter((s) => s !== ssidToDelete);
+    setPresets(next);
+    void sendCommand({ action: "set_priority", priority: next });
   }
 
   const isWifiOn =
@@ -225,19 +238,9 @@ export default function WifiControlPopover({
         className={`m-wifi-pill m-wifi-trigger ${
           isSwitching ? "is-switching" : isWifiOn ? "is-on" : "is-off"
         } ${open ? "is-open" : ""}`}
-        onClick={() => {
-          setFeedback(null);
-          setOpen((v) => !v);
-        }}
+        onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={
-          isWifiOn
-            ? `Wi-Fi: ${wifiSsid || "Terhubung"}${
-                wifiRssi !== null ? ` (${wifiRssi} dBm)` : ""
-              } — Klik untuk atur Wi-Fi`
-            : "Wi-Fi Off — Klik untuk atur Wi-Fi"
-        }
       >
         {isWifiOn ? <Wifi size={13} /> : <WifiOff size={13} />}
         <span>{isWifiOn ? displaySsid : "Wi-Fi Off"}</span>
@@ -245,41 +248,35 @@ export default function WifiControlPopover({
       </button>
 
       {open && (
-        <div className="m-wifi-popover" role="dialog" aria-label="Wi-Fi Control">
+        <div className="m-wifi-popover m-wifi-minimal" role="dialog" aria-label="Wi-Fi">
           <div className="m-wifi-pop-head">
             <div className="m-wifi-pop-title">
-              <Radio size={14} />
-              <div>
-                <strong>Wi-Fi · {deviceId}</strong>
-                <small>
-                  {isWifiOn
-                    ? `Connected · ${wifiSsid || "Active"}${
-                        wifiRssi !== null ? ` (${wifiRssi} dBm)` : ""
-                      }`
-                    : "Disconnected"}
-                </small>
-              </div>
+              <strong>{deviceId}</strong>
+              <small>
+                {isWifiOn
+                  ? `${wifiSsid}${wifiRssi !== null ? ` · ${wifiRssi} dBm` : ""}`
+                  : "Disconnected"}
+              </small>
             </div>
             <button
               type="button"
               className="m-wifi-close"
               onClick={() => setOpen(false)}
-              aria-label="Close Wi-Fi menu"
+              aria-label="Close"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           </div>
 
           {!isAdmin ? (
             <div className="m-wifi-readonly-note">
-              <Lock size={13} />
+              <Lock size={12} />
               <span>Admin only</span>
             </div>
           ) : (
             <>
-              <div className="m-wifi-section-label">NETWORKS</div>
               <div className="m-wifi-preset-list">
-                {presets.map((ssid) => {
+                {presets.map((ssid, idx) => {
                   const isCurrent =
                     isWifiOn &&
                     wifiSsid?.toLowerCase() === ssid.toLowerCase();
@@ -290,126 +287,128 @@ export default function WifiControlPopover({
                         switchingSsid.toLowerCase() === ssid.toLowerCase()
                     );
                   return (
-                    <button
+                    <div
                       key={ssid}
-                      type="button"
-                      className={`m-wifi-net-row ${
+                      draggable={!busy}
+                      onDragStart={() => setDragIdx(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => handleDrop(idx)}
+                      onDragEnd={() => setDragIdx(null)}
+                      className={`m-wifi-net-row m-wifi-drag-row ${
                         isCurrent
                           ? "is-current"
                           : isPendingTarget
                           ? "is-connecting"
                           : ""
-                      }`}
-                      disabled={busy}
-                      onClick={() =>
-                        void sendCommand({ action: "connect_preset", ssid })
-                      }
+                      } ${dragIdx === idx ? "is-dragging" : ""}`}
                     >
-                      <span className="m-wifi-net-left">
-                        <Wifi size={13} />
-                        <span>{ssid}</span>
+                      <span
+                        className="m-wifi-grip"
+                        title="Drag to reorder (#1 = Auto-connect)"
+                      >
+                        <GripVertical size={13} />
                       </span>
-                      {isCurrent ? (
-                        <span className="m-wifi-connected-tag">
-                          <Check size={12} /> Connected
+                      <button
+                        type="button"
+                        className="m-wifi-row-main"
+                        disabled={busy}
+                        onClick={() =>
+                          void sendCommand({ action: "connect_preset", ssid })
+                        }
+                      >
+                        <span className="m-wifi-ssid-name">
+                          {ssid}
+                          {idx === 0 && <em className="m-wifi-auto-tag">Auto</em>}
                         </span>
-                      ) : isPendingTarget ? (
-                        <span className="m-wifi-connecting-tag">
-                          <LoaderCircle size={12} className="spin" /> Connecting…
-                        </span>
-                      ) : (
-                        <span className="m-wifi-connect-hint">Connect</span>
+                        {isCurrent ? (
+                          <span className="m-wifi-connected-tag">
+                            <Check size={12} />
+                          </span>
+                        ) : isPendingTarget ? (
+                          <LoaderCircle size={12} className="spin m-wifi-red-spin" />
+                        ) : null}
+                      </button>
+                      {presets.length > 1 && (
+                        <button
+                          type="button"
+                          className="m-wifi-del-btn"
+                          disabled={busy}
+                          onClick={() => handleDeleteSsid(ssid)}
+                          aria-label={`Delete ${ssid}`}
+                          title="Delete SSID"
+                        >
+                          <Trash2 size={12} />
+                        </button>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
 
-              <div className="m-wifi-custom-block">
-                <button
-                  type="button"
-                  className="m-wifi-custom-toggle"
-                  onClick={() => setShowCustom((v) => !v)}
+              {showCustom ? (
+                <form
+                  className="m-wifi-custom-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!customSsid.trim()) return;
+                    void sendCommand({
+                      action: "connect",
+                      ssid: customSsid.trim(),
+                      password: customPass,
+                    });
+                  }}
                 >
-                  {showCustom ? "Cancel" : "+ Other network"}
-                </button>
-                {showCustom && (
-                  <form
-                    className="m-wifi-custom-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!customSsid.trim()) return;
-                      void sendCommand({
-                        action: "connect",
-                        ssid: customSsid.trim(),
-                        password: customPass,
-                      });
-                    }}
-                  >
-                    <input
-                      type="text"
-                      value={customSsid}
-                      onChange={(e) => setCustomSsid(e.target.value)}
-                      placeholder="SSID"
-                      maxLength={32}
-                      required
-                      disabled={busy}
-                    />
-                    <input
-                      type="password"
-                      value={customPass}
-                      onChange={(e) => setCustomPass(e.target.value)}
-                      placeholder="Password"
-                      maxLength={64}
-                      disabled={busy}
-                    />
+                  <input
+                    type="text"
+                    value={customSsid}
+                    onChange={(e) => setCustomSsid(e.target.value)}
+                    placeholder="SSID"
+                    maxLength={32}
+                    required
+                    disabled={busy}
+                  />
+                  <input
+                    type="password"
+                    value={customPass}
+                    onChange={(e) => setCustomPass(e.target.value)}
+                    placeholder="Password"
+                    maxLength={64}
+                    disabled={busy}
+                  />
+                  <div className="m-wifi-inline-btns">
+                    <button
+                      type="button"
+                      className="m-wifi-cancel-mini"
+                      onClick={() => setShowCustom(false)}
+                    >
+                      Cancel
+                    </button>
                     <button
                       type="submit"
                       className="m-wifi-submit-btn"
                       disabled={busy || !customSsid.trim()}
                     >
-                      {busy ? (
-                        <LoaderCircle size={13} className="spin" />
-                      ) : (
-                        <Wifi size={13} />
-                      )}
-                      <span>Connect</span>
+                      Connect
                     </button>
-                  </form>
-                )}
-              </div>
-
-              <div className="m-wifi-divider" />
-
-              <button
-                type="button"
-                className="m-wifi-off-btn"
-                disabled={busy}
-                onClick={() => void sendCommand({ action: "wifi_off" })}
-              >
-                <PowerOff size={14} />
-                <span>Disconnect</span>
-              </button>
-
-              {cmdStatus && (
-                <div className={`m-wifi-cmd-badge is-${cmdStatus.status}`}>
-                  {cmdStatus.status === "pending"
-                    ? `Pending: ${
-                        cmdStatus.action === "wifi_off"
-                          ? "Disconnect"
-                          : cmdStatus.ssid
-                      }`
-                    : `Applied: ${
-                        cmdStatus.action === "wifi_off"
-                          ? "Disconnected"
-                          : cmdStatus.ssid
-                      }`}
-                </div>
-              )}
-
-              {feedback && (
-                <div className={`m-wifi-feedback is-${feedback.type}`}>
-                  {feedback.text}
+                  </div>
+                </form>
+              ) : (
+                <div className="m-wifi-footer-bar">
+                  <button
+                    type="button"
+                    className="m-wifi-mini-action"
+                    onClick={() => setShowCustom(true)}
+                  >
+                    <Plus size={12} /> Add
+                  </button>
+                  <button
+                    type="button"
+                    className="m-wifi-mini-off"
+                    disabled={busy}
+                    onClick={() => void sendCommand({ action: "wifi_off" })}
+                  >
+                    <PowerOff size={12} /> Disconnect
+                  </button>
                 </div>
               )}
             </>

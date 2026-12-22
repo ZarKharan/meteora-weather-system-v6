@@ -40,7 +40,7 @@ async function authenticateCaller(req: NextRequest): Promise<
       cache: "no-store",
     });
     if (!res.ok) {
-      return { ok: false, status: 401, error: "Sesi login tidak valid." };
+      return { ok: false, status: 401, error: "Invalid session." };
     }
     const user = (await res.json()) as {
       email?: string;
@@ -55,7 +55,30 @@ async function authenticateCaller(req: NextRequest): Promise<
       isAdmin: isAdminAccount({ username, email }),
     };
   } catch {
-    return { ok: false, status: 502, error: "Gagal memvalidasi sesi pengguna." };
+    return { ok: false, status: 502, error: "Failed to verify session." };
+  }
+}
+
+async function writeStandbyHeartbeat(deviceId: string) {
+  const { base, serviceKey } = getSupabaseServerEnv();
+  if (!base || !serviceKey) return;
+  try {
+    await fetch(`${base}/rest/v1/meteora_telemetry`, {
+      method: "POST",
+      headers: buildSupabaseServiceHeaders(serviceKey, {
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      }),
+      body: JSON.stringify({
+        device_id: deviceId,
+        event_type: "heartbeat",
+        wifi_connected: false,
+        device_on: false,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    // non-fatal
   }
 }
 
@@ -73,10 +96,24 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, wifi_cmd: pending });
     }
     const latest = await getWifiCommand(deviceId);
-    return NextResponse.json({
-      ok: true,
-      wifi_cmd: latest?.action === "wifi_off" ? { id: latest.id, action: "wifi_off" } : null,
-    });
+    if (latest?.action === "wifi_off") {
+      // Keep Disconnect + Battery alive ONLY while physical ESP32 is actually powered on & polling
+      const lastHb = latest.lastStandbyHeartbeatAt
+        ? new Date(latest.lastStandbyHeartbeatAt).getTime()
+        : 0;
+      if (Date.now() - lastHb >= 20_000) {
+        await writeStandbyHeartbeat(deviceId);
+        await saveWifiCommand({
+          ...latest,
+          lastStandbyHeartbeatAt: new Date().toISOString(),
+        });
+      }
+      return NextResponse.json({
+        ok: true,
+        wifi_cmd: { id: latest.id, action: "wifi_off" },
+      });
+    }
+    return NextResponse.json({ ok: true, wifi_cmd: null });
   }
 
   const auth = await authenticateCaller(req);
@@ -85,11 +122,13 @@ export async function GET(req: NextRequest) {
   }
 
   const cmd = await getWifiCommand(deviceId);
+  const presets =
+    cmd?.priority && cmd.priority.length > 0 ? cmd.priority : PRESET_WIFI_SSIDS;
 
   return NextResponse.json({
     deviceId,
     isAdmin: auth.isAdmin,
-    presets: PRESET_WIFI_SSIDS,
+    presets,
     command: cmd
       ? {
           id: cmd.id,
@@ -109,10 +148,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
   if (!auth.isAdmin) {
-    return NextResponse.json(
-      { error: "Kontrol Wi-Fi perangkat hanya tersedia untuk Administrator." },
-      { status: 403 }
-    );
+    return NextResponse.json({ error: "Admin only." }, { status: 403 });
   }
 
   let body: {
@@ -120,14 +156,60 @@ export async function POST(req: NextRequest) {
     action?: string;
     ssid?: string;
     password?: string;
+    priority?: string[];
   };
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
   }
 
   const deviceId = sanitizeDeviceId(body.deviceId || "Meteora_1");
+  const existing = await getWifiCommand(deviceId);
+  const currentList =
+    existing?.priority && existing.priority.length > 0
+      ? existing.priority
+      : [...PRESET_WIFI_SSIDS];
+
+  // Reorder or Delete SSID list (top = #1 Auto-Connect priority)
+  if (body.action === "set_priority") {
+    const cleaned = Array.isArray(body.priority)
+      ? body.priority
+          .map((s) => (typeof s === "string" ? s.trim().slice(0, 32) : ""))
+          .filter(Boolean)
+      : [];
+    if (cleaned.length === 0) {
+      return NextResponse.json({ error: "At least 1 SSID required." }, { status: 400 });
+    }
+    const topSsid = cleaned[0];
+    const shouldAutoConnectTop = existing?.action !== "wifi_off";
+    const record: WifiCommandRecord = {
+      id: `wf_${Date.now().toString(36)}`,
+      deviceId,
+      action: shouldAutoConnectTop ? "connect_preset" : "wifi_off",
+      ssid: shouldAutoConnectTop ? topSsid : undefined,
+      priority: cleaned,
+      status: shouldAutoConnectTop ? "pending" : existing?.status || "delivered",
+      requestedBy: auth.username || auth.email,
+      createdAt: new Date().toISOString(),
+    };
+    const saved = await saveWifiCommand(record);
+    if (!saved.ok) {
+      return NextResponse.json({ error: saved.error || "Failed to save." }, { status: 500 });
+    }
+    return NextResponse.json({
+      ok: true,
+      presets: cleaned,
+      command: {
+        id: record.id,
+        action: record.action,
+        ssid: record.ssid || null,
+        status: record.status,
+        createdAt: record.createdAt,
+      },
+    });
+  }
+
   const action =
     body.action === "connect" ||
     body.action === "connect_preset" ||
@@ -136,7 +218,7 @@ export async function POST(req: NextRequest) {
       : null;
 
   if (!action) {
-    return NextResponse.json({ error: "Aksi Wi-Fi tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid action." }, { status: 400 });
   }
 
   const ssid = typeof body.ssid === "string" ? body.ssid.trim().slice(0, 32) : "";
@@ -144,10 +226,13 @@ export async function POST(req: NextRequest) {
     typeof body.password === "string" ? body.password.slice(0, 64) : "";
 
   if ((action === "connect" || action === "connect_preset") && !ssid) {
-    return NextResponse.json(
-      { error: "Nama jaringan (SSID) wajib diisi." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "SSID is required." }, { status: 400 });
+  }
+
+  // Keep custom SSID in list (move newly connected SSID to list if not already present)
+  let nextPriority = currentList;
+  if (ssid && !currentList.some((x) => x.toLowerCase() === ssid.toLowerCase())) {
+    nextPriority = [ssid, ...currentList];
   }
 
   const record: WifiCommandRecord = {
@@ -156,47 +241,29 @@ export async function POST(req: NextRequest) {
     action,
     ssid: action === "wifi_off" ? undefined : ssid,
     password: action === "connect" ? password : undefined,
+    priority: nextPriority,
     status: "pending",
     requestedBy: auth.username || auth.email,
     createdAt: new Date().toISOString(),
+    lastStandbyHeartbeatAt:
+      action === "wifi_off" ? new Date().toISOString() : undefined,
   };
 
   const saved = await saveWifiCommand(record);
   if (!saved.ok) {
     return NextResponse.json(
-      { error: saved.error || "Gagal menyimpan perintah Wi-Fi." },
+      { error: saved.error || "Failed to save Wi-Fi command." },
       { status: 500 }
     );
   }
 
-  // On Disconnect, immediately record an offline heartbeat so Dashboard & Realtime
-  // switch to Offline/Wi-Fi Off instantly and remain Offline on page refresh.
   if (action === "wifi_off") {
-    const { base, serviceKey } = getSupabaseServerEnv();
-    if (base && serviceKey) {
-      try {
-        await fetch(`${base}/rest/v1/meteora_telemetry`, {
-          method: "POST",
-          headers: buildSupabaseServiceHeaders(serviceKey, {
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          }),
-          body: JSON.stringify({
-            device_id: deviceId,
-            event_type: "heartbeat",
-            wifi_connected: false,
-            device_on: false,
-          }),
-          cache: "no-store",
-        });
-      } catch {
-        // non-fatal
-      }
-    }
+    await writeStandbyHeartbeat(deviceId);
   }
 
   return NextResponse.json({
     ok: true,
+    presets: nextPriority,
     command: {
       id: record.id,
       action: record.action,

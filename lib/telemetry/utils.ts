@@ -160,7 +160,9 @@ export function computeDeviceStatus(
     latestEvent &&
       latestEvent.event_type === "heartbeat" &&
       latestEvent.wifi_connected === false &&
-      latestEvent.device_on === false
+      latestEvent.device_on === false &&
+      eventAgeSec !== null &&
+      eventAgeSec <= 35
   );
   const online =
     hasAnyTelemetry &&

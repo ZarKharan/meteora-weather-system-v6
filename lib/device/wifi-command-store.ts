@@ -12,10 +12,12 @@ export interface WifiCommandRecord {
   action: WifiCommandAction;
   ssid?: string;
   password?: string;
+  priority?: string[];
   status: "pending" | "delivered";
   requestedBy: string;
   createdAt: string;
   deliveredAt?: string;
+  lastStandbyHeartbeatAt?: string;
 }
 
 export const PRESET_WIFI_SSIDS = [
@@ -106,7 +108,6 @@ export async function consumePendingWifiCommand(deviceId: string): Promise<{
       return null;
     }
 
-    // Mark delivered (strip password once delivered for security)
     const delivered: WifiCommandRecord = {
       ...current,
       password: undefined,
