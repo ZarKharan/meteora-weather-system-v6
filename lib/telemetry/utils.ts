@@ -474,5 +474,5 @@ export function rowsToCsv(rows: ReadonlyArray<TelemetryRow>): string {
       .join(",");
   });
 
-  return [headers.join(","), ...lines].join("\n");
+  return ["sep=,", headers.join(","), ...lines].join("\r\n");
 }

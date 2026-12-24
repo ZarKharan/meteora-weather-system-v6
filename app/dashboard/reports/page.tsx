@@ -170,6 +170,15 @@ export default function ReportsPage() {
     };
   }, [rows]);
 
+  function formatExcelTimestamp(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+      d.getHours()
+    )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
   function buildCleanCsv(): string {
     const header = [
       "No",
@@ -185,7 +194,9 @@ export default function ReportsPage() {
       "GPS Latitude",
       "GPS Longitude",
     ];
-    const lines = [header.join(",")];
+    // "sep=," on line 1 (without BOM) instructs Microsoft Excel on ALL locales (including Indonesia ;)
+    // to automatically split columns by comma and hide the directive row.
+    const lines = ["sep=,", header.join(",")];
     rows.forEach((r, idx) => {
       const dir = degreesToCompass16(r.wind_direction);
       const hasGps =
@@ -195,26 +206,25 @@ export default function ReportsPage() {
       lines.push(
         [
           idx + 1,
-          formatTimestamp(r.created_at),
+          formatExcelTimestamp(r.created_at),
           r.device_id,
-          isFiniteNumber(r.temperature) ? r.temperature.toFixed(2) : "",
-          isFiniteNumber(r.humidity) ? r.humidity.toFixed(1) : "",
-          isFiniteNumber(r.wind_speed) ? r.wind_speed.toFixed(2) : "",
-          isFiniteNumber(r.wind_direction) ? r.wind_direction.toFixed(0) : "",
-          dir ? dir.code : "",
+          isFiniteNumber(r.temperature) ? r.temperature.toFixed(2) : "-",
+          isFiniteNumber(r.humidity) ? r.humidity.toFixed(1) : "-",
+          isFiniteNumber(r.wind_speed) ? r.wind_speed.toFixed(2) : "-",
+          isFiniteNumber(r.wind_direction) ? r.wind_direction.toFixed(0) : "-",
+          dir ? dir.code : "-",
           isFiniteNumber(r.uv_index) && r.uv_calibrated !== false
             ? r.uv_index.toFixed(2)
-            : "",
-          isFiniteNumber(r.battery_voltage) ? r.battery_voltage.toFixed(2) : "",
-          hasGps ? (r.latitude as number).toFixed(6) : "",
-          hasGps ? (r.longitude as number).toFixed(6) : "",
+            : "-",
+          isFiniteNumber(r.battery_voltage) ? r.battery_voltage.toFixed(2) : "-",
+          hasGps ? (r.latitude as number).toFixed(6) : "-",
+          hasGps ? (r.longitude as number).toFixed(6) : "-",
         ]
           .map(escapeCsvCell)
           .join(",")
       );
     });
-    // UTF-8 BOM so Microsoft Excel renders characters cleanly
-    return "\uFEFF" + lines.join("\r\n");
+    return lines.join("\r\n");
   }
 
   function buildReportText(): string {
