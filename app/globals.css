@@ -1539,6 +1539,14 @@ html[data-theme="dark"] .m-alert-error {
   margin-top: 14px;
 }
 
+.m-metric-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--m-text-muted);
+  letter-spacing: 0.01em;
+}
+
 /* Settings Select Compatibility */
 .settings-card select {
   width: 100%;
