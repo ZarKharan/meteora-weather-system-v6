@@ -1547,6 +1547,69 @@ html[data-theme="dark"] .m-alert-error {
   letter-spacing: 0.01em;
 }
 
+.inst-fault-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.36), rgba(69, 10, 10, 0.42));
+  border: 1px solid rgba(248, 113, 113, 0.48);
+  box-shadow: 0 8px 24px rgba(127, 29, 29, 0.22);
+}
+
+.inst-fault-banner-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.inst-fault-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inst-fault-banner-body strong {
+  color: #fecaca;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.inst-fault-banner-body small {
+  color: #fca5a5;
+  font-size: 0.76rem;
+  opacity: 0.9;
+}
+
+.inst-module.is-fault {
+  border-color: rgba(248, 113, 113, 0.58) !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.22), 0 12px 28px rgba(127, 29, 29, 0.18);
+}
+
+.inst-fault-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 /* Settings Select Compatibility */
 .settings-card select {
   width: 100%;

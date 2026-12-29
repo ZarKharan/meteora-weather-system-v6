@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type CSSProperties } from "react";
 import {
+  AlertTriangle,
   ArrowDownRight,
   BatteryCharging,
   Check,
@@ -420,6 +421,34 @@ export default function SensorInstrumentDeck({
     return s > 0 ? 1 : 0;
   }, [isOnline, gpsPosition]);
 
+  const sensorFaults = useMemo(() => {
+    if (!isOnline || !latestData) {
+      return {
+        sht31: false,
+        windVane: false,
+        gps: false,
+        uv: false,
+        list: [] as string[],
+      };
+    }
+    const sht31 =
+      !isFiniteNumber(latestData.temperature) ||
+      !isFiniteNumber(latestData.humidity);
+    const windVane = !isFiniteNumber(latestData.wind_direction);
+    const gps =
+      latestData.satellites === null || latestData.satellites === undefined;
+    const uv =
+      latestData.uv_calibrated !== false && !isFiniteNumber(latestData.uv_index);
+
+    const list: string[] = [];
+    if (sht31) list.push("SHT31 (Suhu & Kelembapan)");
+    if (windVane) list.push("Wind Vane (Arah Angin)");
+    if (gps) list.push("GPS u-blox NEO");
+    if (uv) list.push("GUVA-S12SD (Radiasi UV)");
+
+    return { sht31, windVane, gps, uv, list };
+  }, [isOnline, latestData]);
+
   async function copyCoordinates() {
     if (!gpsPosition) return;
     const coords = `${gpsPosition.latitude.toFixed(6)}, ${gpsPosition.longitude.toFixed(6)}`;
@@ -472,10 +501,26 @@ export default function SensorInstrumentDeck({
         </div>
       </div>
 
+      {sensorFaults.list.length > 0 && (
+        <div className="inst-fault-banner" role="alert">
+          <div className="inst-fault-banner-icon">
+            <AlertTriangle size={18} />
+          </div>
+          <div className="inst-fault-banner-body">
+            <strong>
+              SENSOR FAULT TERDETEKSI · {sensorFaults.list.join(", ")} tidak merespons
+            </strong>
+            <small>
+              Indikator LED 3 pada alat menyala. Periksa konektor/kabel sensor — sistem pulih otomatis tanpa reset saat terpasang kembali.
+            </small>
+          </div>
+        </div>
+      )}
+
       {/* ROW 1: Atmospheric Console (SHT31) + Wind Dynamics (Anemometer & Wind Vane) */}
       <div className="inst-bento-top">
         {/* MODULE A: SHT31 Thermal + Hygrometer Dual Console */}
-        <article className={`inst-module ${!isOnline ? "is-offline" : ""}`}>
+        <article className={`inst-module ${!isOnline ? "is-offline" : ""} ${sensorFaults.sht31 ? "is-fault" : ""}`}>
           <div className="inst-module-head">
             <div className="inst-module-id">
               <span className="inst-badge-icon icon-temp">
@@ -486,9 +531,16 @@ export default function SensorInstrumentDeck({
                 <small>SHT31</small>
               </div>
             </div>
-            <a href="/dashboard/charts" className="inst-jump">
-              Grafik <ArrowDownRight size={13} />
-            </a>
+            <div className="inst-head-right">
+              {sensorFaults.sht31 && (
+                <span className="inst-fault-pill">
+                  <AlertTriangle size={11} /> Tercabut
+                </span>
+              )}
+              <a href="/dashboard/charts" className="inst-jump">
+                Grafik <ArrowDownRight size={13} />
+              </a>
+            </div>
           </div>
 
           <div className="inst-dual-split">
@@ -623,7 +675,7 @@ export default function SensorInstrumentDeck({
         </article>
 
         {/* MODULE B: Wind Dynamics Console (Anemometer Speedometer + Wind Vane Dial) */}
-        <article className={`inst-module ${!isOnline ? "is-offline" : ""}`}>
+        <article className={`inst-module ${!isOnline ? "is-offline" : ""} ${sensorFaults.windVane ? "is-fault" : ""}`}>
           <div className="inst-module-head">
             <div className="inst-module-id">
               <span className="inst-badge-icon icon-wind">
@@ -635,6 +687,11 @@ export default function SensorInstrumentDeck({
               </div>
             </div>
             <div className="inst-head-right">
+              {sensorFaults.windVane && (
+                <span className="inst-fault-pill">
+                  <AlertTriangle size={11} /> Wind Vane Tercabut
+                </span>
+              )}
               {liveWindCalibrated !== null && (
                 <div className="m-segmented inst-mini-seg">
                   <button
@@ -821,7 +878,7 @@ export default function SensorInstrumentDeck({
       {/* ROW 2: UV Radiometer Spectrum Bar + GNSS Satellite Console */}
       <div className="inst-bento-bottom">
         {/* MODULE C: UV Radiometer Spectrum Bar */}
-        <article className={`inst-module ${!isOnline ? "is-offline" : ""}`}>
+        <article className={`inst-module ${!isOnline ? "is-offline" : ""} ${sensorFaults.uv ? "is-fault" : ""}`}>
           <div className="inst-module-head">
             <div className="inst-module-id">
               <span className="inst-badge-icon icon-uv">
@@ -832,9 +889,16 @@ export default function SensorInstrumentDeck({
                 <small>GUVA-S12SD</small>
               </div>
             </div>
-            <a href="#uv" className="inst-jump">
-              Kalibrasi <ArrowDownRight size={13} />
-            </a>
+            <div className="inst-head-right">
+              {sensorFaults.uv && (
+                <span className="inst-fault-pill">
+                  <AlertTriangle size={11} /> Fault
+                </span>
+              )}
+              <a href="#uv" className="inst-jump">
+                Kalibrasi <ArrowDownRight size={13} />
+              </a>
+            </div>
           </div>
 
           <div className="msn-uv-live-card">
@@ -894,7 +958,7 @@ export default function SensorInstrumentDeck({
         </article>
 
         {/* MODULE D: GNSS / GPS Receiver Console */}
-        <article className={`inst-module ${!isOnline ? "is-offline" : ""}`}>
+        <article className={`inst-module ${!isOnline ? "is-offline" : ""} ${sensorFaults.gps ? "is-fault" : ""}`}>
           <div className="inst-module-head">
             <div className="inst-module-id">
               <span className="inst-badge-icon icon-gps">
@@ -903,13 +967,24 @@ export default function SensorInstrumentDeck({
               <div>
                 <h3>Lokasi GPS</h3>
                 <small>
-                  {isOnline && geoPlace ? geoPlace.shortName : "u-blox NEO"}
+                  {sensorFaults.gps
+                    ? "u-blox NEO · Tidak Merespons"
+                    : isOnline && geoPlace
+                    ? geoPlace.shortName
+                    : "u-blox NEO"}
                 </small>
               </div>
             </div>
-            <a href="#gps" className="inst-jump">
-              Lihat Peta <ArrowDownRight size={13} />
-            </a>
+            <div className="inst-head-right">
+              {sensorFaults.gps && (
+                <span className="inst-fault-pill">
+                  <AlertTriangle size={11} /> GPS Tercabut
+                </span>
+              )}
+              <a href="#gps" className="inst-jump">
+                Lihat Peta <ArrowDownRight size={13} />
+              </a>
+            </div>
           </div>
 
           <div className="inst-gps-body">
