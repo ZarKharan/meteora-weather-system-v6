@@ -122,15 +122,15 @@ export default function WeatherMap({
             {online ? (
               gpsPosition.source === "wifi" ? (
                 <>
-                  <strong>{geoPlace ? geoPlace.shortName : "Estimasi Wi-Fi"}</strong>
-                  {" · Estimasi Wi-Fi (Menunggu GPS Fix)"}
+                  <strong>{geoPlace ? geoPlace.shortName : "Lokasi Wi-Fi"}</strong>
+                  {" · Lokasi Wi-Fi"}
                 </>
               ) : (
                 <>
-                  <strong>{geoPlace ? geoPlace.shortName : "GPS Fix Aktif"}</strong>
+                  <strong>{geoPlace ? geoPlace.shortName : "Lokasi GPS"}</strong>
                   {gpsPosition.satellites !== null
-                    ? ` · ${gpsPosition.satellites} satelit`
-                    : ""}
+                    ? ` · Lokasi GPS (${gpsPosition.satellites} satelit)`
+                    : " · Lokasi GPS"}
                 </>
               )
             ) : (
