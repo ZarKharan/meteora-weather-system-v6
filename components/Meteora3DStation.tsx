@@ -10,6 +10,7 @@ interface Face3D {
   color: [number, number, number];
   alpha?: number;
   emissive?: number;
+  zBias?: number;
 }
 
 type PartId = "anemometer" | "sht_uv" | "wind_vane" | "enclosure" | "tripod";
@@ -102,7 +103,8 @@ function addBox(
   sy: number,
   sz: number,
   color: [number, number, number],
-  emissive = 0
+  emissive = 0,
+  zBias = 0
 ) {
   const hx = sx / 2;
   const hy = sy / 2;
@@ -130,6 +132,7 @@ function addBox(
       pts: [v[q[0]], v[q[1]], v[q[2]], v[q[3]]],
       color,
       emissive,
+      zBias,
     });
   }
 }
@@ -141,7 +144,8 @@ function addCylinder(
   radius: number,
   segments: number,
   color: [number, number, number],
-  emissive = 0
+  emissive = 0,
+  zBias = 0
 ) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
@@ -183,10 +187,67 @@ function addCylinder(
       pts: [ring1[i], ring1[ni], ring2[ni], ring2[i]],
       color,
       emissive,
+      zBias,
     });
   }
-  faces.push({ pts: ring1, color, emissive });
-  faces.push({ pts: [...ring2].reverse(), color, emissive });
+  faces.push({ pts: ring1, color, emissive, zBias });
+  faces.push({ pts: [...ring2].reverse(), color, emissive, zBias });
+}
+
+function rotateAroundHingeY(p: Vec3, hingeX: number, hingeZ: number, angle: number): Vec3 {
+  const dx = p[0] - hingeX;
+  const dz = p[2] - hingeZ;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [hingeX + dx * c - dz * s, p[1], hingeZ + dx * s + dz * c];
+}
+
+function addHingedBox(
+  faces: Face3D[],
+  cx: number,
+  cy: number,
+  cz: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  hingeX: number,
+  hingeZ: number,
+  hingeAngle: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const startIdx = faces.length;
+  addBox(faces, cx, cy, cz, sx, sy, sz, color, emissive);
+  if (Math.abs(hingeAngle) > 0.001) {
+    for (let i = startIdx; i < faces.length; i++) {
+      faces[i].pts = faces[i].pts.map((pt) =>
+        rotateAroundHingeY(pt, hingeX, hingeZ, hingeAngle)
+      );
+    }
+  }
+}
+
+function addHingedCylinder(
+  faces: Face3D[],
+  p1: Vec3,
+  p2: Vec3,
+  radius: number,
+  segments: number,
+  hingeX: number,
+  hingeZ: number,
+  hingeAngle: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const startIdx = faces.length;
+  addCylinder(faces, p1, p2, radius, segments, color, emissive);
+  if (Math.abs(hingeAngle) > 0.001) {
+    for (let i = startIdx; i < faces.length; i++) {
+      faces[i].pts = faces[i].pts.map((pt) =>
+        rotateAroundHingeY(pt, hingeX, hingeZ, hingeAngle)
+      );
+    }
+  }
 }
 
 export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
@@ -197,15 +258,20 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
     x: number;
     y: number;
   } | null>(null);
+  const [boxOpen, setBoxOpen] = useState(false);
+  const boxOpenRef = useRef(false);
+  boxOpenRef.current = boxOpen;
 
   const stateRef = useRef({
-    yaw: -0.45,
+    yaw: -0.42,
     pitch: 0.14,
     dragging: false,
+    dragMoved: false,
     lastX: 0,
     lastY: 0,
-    velYaw: 0.0045,
+    velYaw: 0.0038,
     velPitch: 0,
+    lidAngle: 0,
   });
 
   useEffect(() => {
@@ -271,132 +337,155 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
       const h = viewH;
       ctx.clearRect(0, 0, w, h);
 
+      const targetLid = boxOpenRef.current ? 2.08 : 0;
+      st.lidAngle += (targetLid - st.lidAngle) * (1 - Math.pow(0.86, dt60));
+
       const faces: Face3D[] = [];
 
-      // 1. Tripod 3 Angled Matte-Black Aluminum Legs
+      // 1. Central vertical mast (segmented cleanly behind box)
+      addCylinder(faces, [0, -104, 0], [0, -16, 0], 6.8, 14, matteBlack);
+      addCylinder(faces, [0, -16, 0], [0, 68, 0], 6.8, 14, matteBlack);
+      addCylinder(faces, [0, 68, 0], [0, 88, 0], 6.8, 14, matteBlack);
+
+      // 2. Tripod collar & 3 splayed aluminum legs
+      addCylinder(faces, [0, 74, 0], [0, 96, 0], 11.5, 14, satinCharcoal);
       for (let i = 0; i < 3; i++) {
-        const ang = (i * Math.PI * 2) / 3 + Math.PI / 6;
-        const foot: Vec3 = [Math.cos(ang) * 86, 144, Math.sin(ang) * 86];
-        addCylinder(faces, [0, 72, 0], foot, 5.0, 8, satinCharcoal);
-        addCylinder(faces, foot, [foot[0], foot[1] + 6, foot[2]], 7.2, 8, obsidianDark);
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+        const footX = Math.cos(a) * 84;
+        const footZ = Math.sin(a) * 84;
+        addCylinder(faces, [0, 84, 0], [footX, 178, footZ], 4.8, 10, matteBlack);
+        addCylinder(faces, [footX * 0.96, 173, footZ * 0.96], [footX, 181, footZ], 6.5, 10, anodizedTrim);
+        addCylinder(faces, [0, 128, 0], [footX * 0.56, 136, footZ * 0.56], 2.6, 8, satinCharcoal);
       }
-      addCylinder(faces, [0, 60, 0], [0, 84, 0], 13.5, 12, matteBlack);
 
-      // 2. Main Vertical Mast (Anodized Black)
-      addCylinder(faces, [0, -96, 0], [0, 80, 0], 7.2, 12, satinCharcoal);
+      // 3. Openable Weatherproof Enclosure Box mounted cleanly in front of mast
+      const boxZBack = 9.5;
+      const boxZMid = 22.5;
+      const boxZFront = 35.5;
+      addBox(faces, 0, 26, boxZBack, 58, 86, 3, obsidianDark);
+      addBox(faces, -27.5, 26, boxZMid, 3, 86, 27, obsidianDark);
+      addBox(faces, 27.5, 26, boxZMid, 3, 86, 27, obsidianDark);
+      addBox(faces, 0, -15.5, boxZMid, 58, 3, 27, obsidianDark);
+      addBox(faces, 0, 67.5, boxZMid, 58, 3, 27, obsidianDark);
 
-      // 3. Horizontal Crossbar Arm (Anodized Black)
-      addCylinder(faces, [-90, -86, 0], [90, -86, 0], 5.5, 10, anodizedTrim);
-      addBox(faces, 0, -86, 0, 20, 16, 20, matteBlack);
+      const viewingFrontOfBox = Math.cos(st.yaw) > -0.18;
+      if (st.lidAngle > 0.04 && viewingFrontOfBox) {
+        const pcbBlue: [number, number, number] = [14, 114, 184];
+        const espDark: [number, number, number] = [28, 31, 38];
+        const rfSilver: [number, number, number] = [176, 186, 198];
+        const jstWhite: [number, number, number] = [232, 236, 240];
+        const capSilver: [number, number, number] = [194, 202, 212];
+        const copperCoil: [number, number, number] = [208, 128, 48];
+        const bmsGreen: [number, number, number] = [22, 138, 68];
+        const termBlue: [number, number, number] = [24, 118, 210];
+        const cellRed: [number, number, number] = [206, 46, 46];
+        const gpsCeramic: [number, number, number] = [212, 192, 138];
 
-      // 4. SHT31 + Integrated UV Sensor in Matte-Black Radiation Shield (Left)
-      addCylinder(faces, [-74, -138, 0], [-74, -84, 0], 4.8, 8, satinCharcoal);
-      for (let plate = 0; plate < 5; plate++) {
-        const py = -133 + plate * 9.5;
-        addCylinder(faces, [-74, py, 0], [-74, py + 4.4, 0], 22, 12, shieldBlack);
+        addCylinder(faces, [-14, -7, 15], [-14, 4, 15], 5.4, 10, cellRed, 0, 2);
+        addCylinder(faces, [0, -7, 15], [0, 4, 15], 5.4, 10, cellRed, 0, 2);
+        addBox(faces, 0, 29, 16.5, 48, 60, 2.2, pcbBlue, 0, 5);
+        addCylinder(faces, [-21, 2, 17.8], [-21, 2, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [21, 2, 17.8], [21, 2, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [-21, 56, 17.8], [-21, 56, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [21, 56, 17.8], [21, 56, 19.2], 1.7, 8, capSilver, 0, 9);
+        addBox(faces, 14, -6, 19, 16, 6, 11, [48, 56, 66], 0, 10);
+        addBox(faces, 14, -9.5, 19, 13, 3, 9, gpsCeramic, 0, 14);
+        addCylinder(faces, [10, -4, 23.5], [10, -4, 25.2], 1.5, 8, [239, 68, 68], 0.9, 16);
+        addBox(faces, -15, 2, 20, 9, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, -5, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, 6, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, 15, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addCylinder(faces, [0, -14, 20], [0, 1, 22], 3.2, 8, [26, 28, 32], 0, 12);
+        addBox(faces, -7, 21, 21.0, 30, 17, 3.2, espDark, 0, 12);
+        addBox(faces, -15, 21, 23.8, 11, 12, 2.4, rfSilver, 0, 18);
+        addBox(faces, 7, 21, 23.0, 4.5, 5.5, 2.2, capSilver, 0, 18);
+        addCylinder(faces, [-4, 21, 22.8], [-4, 21, 24.4], 1.6, 8, [239, 68, 68], 1.0, 20);
+        addCylinder(faces, [-6, 36, 18], [-6, 36, 24], 3.8, 10, capSilver, 0, 12);
+        addCylinder(faces, [-7, 46, 18], [-7, 46, 22.5], 5.2, 12, copperCoil, 0, 12);
+        addCylinder(faces, [-7, 46, 18.2], [-7, 46, 23.2], 2.2, 8, espDark, 0, 16);
+        addBox(faces, -1, 46, 21, 3.5, 7, 5, termBlue, 0, 13);
+        addCylinder(faces, [-6, 55, 18], [-6, 55, 24], 3.8, 10, capSilver, 0, 12);
+        addBox(faces, -16, 54, 20.5, 7, 5.5, 5.5, termBlue, 0, 12);
+        addBox(faces, 7, 47, 20.2, 11, 18, 2.6, bmsGreen, 0, 12);
+        addBox(faces, 7, 57, 21, 8, 5, 5.5, termBlue, 0, 14);
+        addBox(faces, 17.5, 45, 21.5, 7.5, 16, 7.5, [24, 26, 30], 0, 12);
+        addBox(faces, 23, 33, 20.5, 4.5, 13, 5, jstWhite, 0, 13);
       }
-      // Top cap + integrated dark-smoked UV optical dome on top of shield
-      addCylinder(faces, [-74, -141, 0], [-74, -136, 0], 16, 12, anodizedTrim);
-      addCylinder(faces, [-74, -146, 0], [-74, -141, 0], 8.5, 10, [48, 64, 84], 0.14);
 
-      // 5. 3-Cup Anemometer (Top Center, spinning smoothly)
-      addCylinder(faces, [0, -146, 0], [0, -94, 0], 4.4, 8, satinCharcoal);
-      addCylinder(faces, [0, -152, 0], [0, -142, 0], 10, 10, matteBlack);
-      const spin = t * 1.45;
+      const hingeX = 28;
+      const hingeZ = boxZFront;
+      addHingedBox(faces, 0, 26, boxZFront + 0.5, 56, 84, 3, hingeX, hingeZ, st.lidAngle, matteBlack);
+
+      // 3 Status LEDs on front lid: Left = Power Green, Center = Fault RGB, Right = Wi-Fi Cyan pulse
+      const wifiPulseOn = now % 3500 < 500;
+      const ledWifiCol: [number, number, number] = wifiPulseOn ? [56, 189, 248] : [28, 48, 62];
+      addHingedCylinder(faces, [-14, 52, boxZFront + 1.8], [-14, 52, boxZFront + 4.4], 3.3, 12, hingeX, hingeZ, st.lidAngle, [34, 197, 94], 1);
+      addHingedCylinder(faces, [0, 52, boxZFront + 1.8], [0, 52, boxZFront + 4.4], 3.5, 12, hingeX, hingeZ, st.lidAngle, [42, 46, 56], 0);
+      addHingedCylinder(faces, [14, 52, boxZFront + 1.8], [14, 52, boxZFront + 4.4], 3.3, 12, hingeX, hingeZ, st.lidAngle, ledWifiCol, wifiPulseOn ? 1 : 0);
+
+      // 4. Flat Matte-Black Crossbar Arm
+      addBox(faces, 0, -104, 0, 152, 5.2, 13, satinCharcoal);
+      addBox(faces, 0, -104, 0, 22, 8.5, 16, matteBlack);
+
+      // 5. CENTER TOP: 3-Cup Anemometer (spinning smoothly)
+      addCylinder(faces, [0, -104, 0], [0, -118, 0], 8.5, 14, matteBlack);
+      addCylinder(faces, [0, -118, 0], [0, -142, 0], 11.5, 16, satinCharcoal);
+      addCylinder(faces, [0, -142, 0], [0, -146, 0], 9.5, 14, anodizedTrim);
+      const spin = t * 1.4;
       for (let i = 0; i < 3; i++) {
         const a = spin + (i * Math.PI * 2) / 3;
-        const tipX = Math.cos(a) * 35;
-        const tipZ = Math.sin(a) * 35;
-        addCylinder(faces, [0, -147, 0], [tipX, -147, tipZ], 2.1, 6, anodizedTrim);
+        const dx = Math.cos(a) * 34;
+        const dz = Math.sin(a) * 34;
+        addCylinder(faces, [0, -134, 0], [dx, -134, dz], 2.0, 8, anodizedTrim);
         addCylinder(
           faces,
-          [tipX, -154, tipZ],
-          [tipX, -140, tipZ],
-          8.5,
-          8,
+          [dx - Math.sin(a) * 3, -134, dz + Math.cos(a) * 3],
+          [dx + Math.sin(a) * 6, -134, dz - Math.cos(a) * 6],
+          10.5,
+          12,
           matteBlack
         );
       }
 
-      // 6. Wind Vane Assembly (Right, gently oscillating)
-      addCylinder(faces, [72, -84, 0], [72, -46, 0], 3.8, 8, satinCharcoal);
-      addCylinder(faces, [72, -48, 0], [72, -32, 0], 11.5, 10, matteBlack);
-      const vaneAng = Math.sin(t * 0.45) * 0.65;
-      const vx = Math.cos(vaneAng);
-      const vz = Math.sin(vaneAng);
-      const vStart: Vec3 = [72 - vx * 24, -27, -vz * 24];
-      const vEnd: Vec3 = [72 + vx * 34, -27, vz * 34];
-      addCylinder(faces, vStart, vEnd, 2.3, 6, anodizedTrim);
-      // Matte-black aerodynamic tail fin
-      const finBase: Vec3 = [72 + vx * 16, -27, vz * 16];
-      const finTip: Vec3 = [72 + vx * 36, -27, vz * 36];
+      // 6. LEFT ARM (pointing UP): Integrated SHT31 + GUVA-S12SD Radiation Shield
+      const shtX = -68;
+      addCylinder(faces, [shtX, -104, 0], [shtX, -111, 0], 16, 16, matteBlack);
+      for (let i = 0; i < 5; i++) {
+        const y = -111 - i * 6.8;
+        addCylinder(faces, [shtX, y, 0], [shtX, y - 3.2, 0], 18.5, 16, shieldBlack);
+        addCylinder(faces, [shtX, y - 3.2, 0], [shtX, y - 6.5, 0], 12, 12, obsidianDark);
+      }
+      addCylinder(faces, [shtX, -145, 0], [shtX, -149, 0], 19, 16, anodizedTrim);
+      addCylinder(faces, [shtX, -149, 0], [shtX, -151, 0], 6.5, 12, [56, 189, 248], 0.55);
+
+      // 7. RIGHT ARM (hanging UPSIDE DOWN underneath crossbar): 360° Wind Vane
+      const wvX = 68;
+      addCylinder(faces, [wvX, -102, 0], [wvX, -88, 0], 8.8, 14, matteBlack);
+      addCylinder(faces, [wvX, -88, 0], [wvX, -70, 0], 11.2, 16, satinCharcoal);
+      const va = Math.sin(t * 0.42) * 0.65;
+      const vx = Math.cos(va);
+      const vz = Math.sin(va);
+      const wvY = -77;
+      addCylinder(faces, [wvX - vx * 28, wvY, -vz * 28], [wvX + vx * 28, wvY, vz * 28], 2.0, 8, anodizedTrim);
+      addBox(faces, wvX + vx * 22, wvY, vz * 22, 10, 11, 8, matteBlack);
+      addCylinder(faces, [wvX + vx * 27, wvY, vz * 27], [wvX + vx * 34, wvY, vz * 34], 1.8, 8, [56, 189, 248], 0.55);
+      const tailX = wvX - vx * 26;
+      const tailZ = -vz * 26;
       faces.push({
         pts: [
-          [finBase[0], finBase[1] - 4, finBase[2]],
-          [finTip[0], finTip[1] - 11, finTip[2]],
-          [finTip[0], finTip[1] + 15, finTip[2]],
-          [finBase[0], finBase[1] + 5, finBase[2]],
+          [tailX - vx * 16, wvY + 14, tailZ - vz * 16],
+          [tailX + vx * 4, wvY + 8, tailZ + vz * 4],
+          [tailX + vx * 4, wvY - 7, tailZ + vz * 4],
+          [tailX - vx * 16, wvY - 11, tailZ - vz * 16],
         ],
-        color: satinCharcoal,
+        color: matteBlack,
       });
-      // Matte-black nose counterweight
-      addCylinder(
-        faces,
-        [vStart[0] - vx * 6, -27, vStart[2] - vz * 6],
-        vStart,
-        5.5,
-        8,
-        anodizedTrim
-      );
-
-      // 7. Full-Black Weatherproof Enclosure Box (ESP32 + Internal GPS + 2S Battery)
-      addBox(faces, 0, 12, 8, 52, 74, 34, obsidianDark);
-      addBox(faces, 0, 12, 25.5, 46, 68, 2.5, matteBlack);
-      // Subtle recessed front lid accent line
-      addBox(faces, 0, -4, 27.0, 32, 1.5, 1.0, anodizedTrim);
-
-      // 3 Circular Status LEDs positioned lower on the front lid (animated)
-      const wifiGlow = 0.55 + 0.45 * Math.sin(t * 2.6);
-      const statPulse = Math.sin(t * 1.65) > 0.25 ? 1.0 : 0.28;
-      // LED 1 (Left): Power — Solid bright green
-      addCylinder(faces, [-13, 30, 26.8], [-13, 30, 29.0], 4.2, 10, [16, 18, 22]);
-      addCylinder(faces, [-13, 30, 28.4], [-13, 30, 30.0], 3.1, 10, [34, 211, 102], 0.92);
-      // LED 2 (Center): Wi-Fi — Smooth cyan breathing
-      addCylinder(faces, [0, 30, 26.8], [0, 30, 29.0], 4.2, 10, [16, 18, 22]);
-      addCylinder(
-        faces,
-        [0, 30, 28.4],
-        [0, 30, 30.0],
-        3.1,
-        10,
-        [
-          Math.round(28 + 28 * wifiGlow),
-          Math.round(130 + 75 * wifiGlow),
-          Math.round(205 + 50 * wifiGlow),
-        ],
-        0.38 + 0.58 * wifiGlow
-      );
-      // LED 3 (Right): Activity / Status — Amber pulse
-      addCylinder(faces, [13, 30, 26.8], [13, 30, 29.0], 4.2, 10, [16, 18, 22]);
-      addCylinder(
-        faces,
-        [13, 30, 28.4],
-        [13, 30, 30.0],
-        3.1,
-        10,
-        [
-          Math.round(160 + 95 * statPulse),
-          Math.round(115 + 85 * statPulse),
-          Math.round(20 + 28 * statPulse),
-        ],
-        0.22 + 0.72 * statPulse
-      );
 
       // Perspective projection & Painter's Z-sort (larger commanding hero scale)
       const fov = 560;
-      const camZ = 425;
+      const camZ = 445;
       const cx = w / 2;
-      const cy = h * 0.52;
+      const cy = h * 0.48;
 
       const projectPt = (pt: Vec3): [number, number] => {
         const rp = rotatePoint(pt, st.yaw, st.pitch);
@@ -404,13 +493,13 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
         return [cx + rp[0] * scale, cy + rp[1] * scale];
       };
 
-      // Update projected interactive hotspots for hover tooltips
+      // Update projected interactive hotspots for hover tooltips (matching exact hardware!)
       const hotspotCenters: Array<{ id: PartId; pos: Vec3; r: number }> = [
-        { id: "anemometer", pos: [0, -145, 0], r: 44 },
-        { id: "sht_uv", pos: [-74, -116, 0], r: 38 },
-        { id: "wind_vane", pos: [72, -36, 0], r: 42 },
-        { id: "enclosure", pos: [0, 12, 16], r: 44 },
-        { id: "tripod", pos: [0, 110, 0], r: 54 },
+        { id: "anemometer", pos: [0, -134, 0], r: 44 },
+        { id: "sht_uv", pos: [-68, -128, 0], r: 38 },
+        { id: "wind_vane", pos: [68, -78, 0], r: 42 },
+        { id: "enclosure", pos: [0, 26, 36], r: 46 },
+        { id: "tripod", pos: [0, 126, 0], r: 54 },
       ];
       hotspotsRef.current = hotspotCenters.map((hc) => {
         const [sx, sy] = projectPt(hc.pos);
@@ -453,7 +542,7 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
         const rimBoost = f.emissive ? 0 : Math.max(0, diff - 0.42) * 52;
 
         return {
-          z: avgZ,
+          z: avgZ + (f.zBias ?? 0),
           screenPts,
           r: Math.min(255, Math.round(f.color[0] * shade + rimBoost * 0.65)),
           g: Math.min(255, Math.round(f.color[1] * shade + rimBoost * 0.85)),
@@ -523,6 +612,7 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
   function onPointerDown(e: PointerEvent<HTMLCanvasElement>) {
     const st = stateRef.current;
     st.dragging = true;
+    st.dragMoved = false;
     st.lastX = e.clientX;
     st.lastY = e.clientY;
     st.velYaw = 0;
@@ -539,6 +629,7 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
     }
     const dx = e.clientX - st.lastX;
     const dy = e.clientY - st.lastY;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) st.dragMoved = true;
     st.lastX = e.clientX;
     st.lastY = e.clientY;
     st.yaw += dx * 0.011;
@@ -548,11 +639,22 @@ export default function Meteora3DStation({ lang = "id" }: { lang?: AppLang }) {
   }
 
   function onPointerUp(e: PointerEvent<HTMLCanvasElement>) {
-    stateRef.current.dragging = false;
+    const st = stateRef.current;
+    const wasClick = !st.dragMoved;
+    st.dragging = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
       // ignore if already released
+    }
+    if (wasClick) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const lx = e.clientX - rect.left;
+      const ly = e.clientY - rect.top;
+      const encPin = hotspotsRef.current.find((h) => h.id === "enclosure");
+      if (encPin && Math.hypot(lx - encPin.sx, ly - encPin.sy) <= encPin.radius) {
+        setBoxOpen((v) => !v);
+      }
     }
   }
 
