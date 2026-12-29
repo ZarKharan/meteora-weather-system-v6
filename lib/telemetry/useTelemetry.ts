@@ -309,7 +309,11 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
   }, [latestData, rows]);
 
   // Hybrid Geolocation: while device is online on Wi-Fi and hardware GPS has no fix yet,
-  // resolve approximate Wi-Fi location (browser Wi-Fi positioning -> Vercel IP fallback).
+  // resolve approximate Wi-Fi location:
+  //   1. Browser Wi-Fi/GNSS Geolocation (accurate ~15-50m when permitted)
+  //   2. Known Campus Wi-Fi SSID anchor (TelU-Connect / TelU-Guest -> Telkom Univ Purwokerto,
+  //      avoiding Telkom ISP gateway mis-location in Jakarta)
+  //   3. Vercel IP geolocation fallback for other networks
   // Automatically yields to hardwareGps the moment u-blox NEO locks satellites.
   useEffect(() => {
     if (!deviceStatus.online || !deviceStatus.wifiConnected || hardwareGps) return;
@@ -317,7 +321,13 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     wifiGeoAttemptedRef.current = true;
 
     let alive = true;
-    const cacheKey = "meteora_wifi_geo_v1";
+    const cacheKey = "meteora_wifi_geo_v2";
+    const ssidLower = (deviceStatus.wifiSsid || "").toLowerCase();
+    const isTeluPurwokertoWifi =
+      ssidLower.includes("telu-connect") ||
+      ssidLower.includes("telu-guest") ||
+      ssidLower.includes("telu-iot") ||
+      ssidLower.includes("tup-");
 
     try {
       const cachedRaw = window.sessionStorage.getItem(cacheKey);
@@ -354,7 +364,13 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
       }
     };
 
-    const fetchIpFallback = async () => {
+    const fetchIpOrSsidFallback = async () => {
+      // Telkom University Purwokerto Wi-Fi routes through Telkom Jakarta gateway,
+      // so IP lookup returns Jakarta instead of Purwokerto. Use campus SSID anchor directly.
+      if (isTeluPurwokertoWifi) {
+        saveAndSet(-7.43526, 109.24909);
+        return;
+      }
       try {
         const res = await fetch("/api/geo/ip", { cache: "no-store" });
         if (!res.ok) return;
@@ -381,18 +397,24 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
           saveAndSet(pos.coords.latitude, pos.coords.longitude);
         },
         () => {
-          void fetchIpFallback();
+          void fetchIpOrSsidFallback();
         },
-        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300_000 }
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 300_000 }
       );
     } else {
-      void fetchIpFallback();
+      void fetchIpOrSsidFallback();
     }
 
     return () => {
       alive = false;
     };
-  }, [deviceStatus.online, deviceStatus.wifiConnected, hardwareGps, wifiFallbackGps]);
+  }, [
+    deviceStatus.online,
+    deviceStatus.wifiConnected,
+    deviceStatus.wifiSsid,
+    hardwareGps,
+    wifiFallbackGps,
+  ]);
 
   const gpsPosition = useMemo(() => {
     if (hardwareGps) return hardwareGps;
