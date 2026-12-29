@@ -1614,7 +1614,16 @@ html[data-theme="dark"] .m-alert-error {
    3D Live Digital Twin Interactive Stage (Full-Screen Edge-to-Edge)
    ============================================================================= */
 .twin-fullscreen-wrap {
-  margin: -18px -22px -24px;
+  margin: -12px -16px -20px;
+}
+
+.twin-stage:fullscreen {
+  height: 100vh !important;
+  border: 0 !important;
+}
+
+.twin-stage:fullscreen .twin-controls-bar {
+  right: 18px;
 }
 
 .twin-stage {
@@ -1798,7 +1807,7 @@ html[data-theme="dark"] .m-alert-error {
 .twin-controls-bar {
   position: absolute;
   left: 16px;
-  right: 16px;
+  right: 136px;
   bottom: 16px;
   display: flex;
   align-items: center;

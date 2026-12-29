@@ -14,6 +14,8 @@ import {
   Compass,
   Cpu,
   DoorOpen,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -65,11 +67,11 @@ const CAMERA_PRESETS: Record<
   SensorPartId,
   { yaw: number; pitch: number; zoom: number; label: string }
 > = {
-  anemometer: { yaw: -0.35, pitch: 0.24, zoom: 1.38, label: "Anemometer" },
-  sht_uv: { yaw: 0.42, pitch: 0.12, zoom: 1.42, label: "SHT31 + UV" },
-  wind_vane: { yaw: -0.82, pitch: 0.18, zoom: 1.38, label: "Wind Vane" },
-  enclosure: { yaw: 0.08, pitch: 0.04, zoom: 1.36, label: "ESP32 & GPS" },
-  tripod: { yaw: -0.45, pitch: 0.14, zoom: 1.0, label: "Full Station" },
+  anemometer: { yaw: -0.24, pitch: 0.22, zoom: 1.38, label: "Anemometer" },
+  sht_uv: { yaw: 0.36, pitch: 0.14, zoom: 1.42, label: "SHT31 + UV" },
+  wind_vane: { yaw: -0.52, pitch: 0.12, zoom: 1.42, label: "Wind Vane" },
+  enclosure: { yaw: 0.04, pitch: 0.04, zoom: 1.48, label: "ESP32 & GPS" },
+  tripod: { yaw: -0.38, pitch: 0.14, zoom: 1.0, label: "Full Station" },
 };
 
 function rotatePoint(p: Vec3, yaw: number, pitch: number): Vec3 {
@@ -246,6 +248,7 @@ export default function Meteora3DLiveTwin({
   gpsPosition,
   realtimeConnected,
 }: Meteora3DLiveTwinProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pinsRef = useRef<ProjectedPin[]>([]);
   const [hoveredPart, setHoveredPart] = useState<SensorPartId | null>(null);
@@ -256,7 +259,26 @@ export default function Meteora3DLiveTwin({
   });
   const [autoRotate, setAutoRotate] = useState(true);
   const [boxOpen, setBoxOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await stageRef.current?.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore fullscreen denial
+    }
+  }
 
   const geoPlace = useReverseGeocode(
     gpsPosition?.latitude,
@@ -501,9 +523,10 @@ export default function Meteora3DLiveTwin({
 
       const faces: Face3D[] = [];
 
-      // 1. Central vertical mast
-      addCylinder(faces, [0, -112, 0], [0, 88, 0], 6.5, 14, matteBlack);
-      addCylinder(faces, [0, -116, 0], [0, -111, 0], 8.5, 14, anodizedTrim);
+      // 1. Central vertical mast (segmented cleanly so it NEVER clips through the open box!)
+      addCylinder(faces, [0, -104, 0], [0, -16, 0], 6.8, 14, matteBlack);
+      addCylinder(faces, [0, -16, 0], [0, 68, 0], 6.8, 14, matteBlack);
+      addCylinder(faces, [0, 68, 0], [0, 88, 0], 6.8, 14, matteBlack);
 
       // 2. Tripod collar & 3 splayed aluminum legs
       addCylinder(faces, [0, 74, 0], [0, 96, 0], 11.5, 14, satinCharcoal);
@@ -530,13 +553,16 @@ export default function Meteora3DLiveTwin({
         );
       }
 
-      // 3. ESP32 Weatherproof Enclosure (Hollow Openable Box + Realistic Internal Hardware!)
-      // Outer cavity walls (back, left, right, top, bottom) so opening the lid reveals the real PCB
-      addBox(faces, 0, 26, 2.5, 58, 86, 3, obsidianDark); // Back wall
-      addBox(faces, -27.5, 26, 15.5, 3, 86, 27, obsidianDark); // Left wall
-      addBox(faces, 27.5, 26, 15.5, 3, 86, 27, obsidianDark); // Right wall
-      addBox(faces, 0, -15.5, 15.5, 58, 3, 27, obsidianDark); // Top wall
-      addBox(faces, 0, 67.5, 15.5, 58, 3, 27, obsidianDark); // Bottom wall
+      // 3. ESP32 Weatherproof Enclosure mounted cleanly IN FRONT of the mast (z = 9..37)
+      //    so opening the lid NEVER overlaps the vertical mast!
+      const boxZBack = 9.5;
+      const boxZMid = 22.5;
+      const boxZFront = 35.5;
+      addBox(faces, 0, 26, boxZBack, 58, 86, 3, obsidianDark); // Back wall
+      addBox(faces, -27.5, 26, boxZMid, 3, 86, 27, obsidianDark); // Left wall
+      addBox(faces, 27.5, 26, boxZMid, 3, 86, 27, obsidianDark); // Right wall
+      addBox(faces, 0, -15.5, boxZMid, 58, 3, 27, obsidianDark); // Top wall
+      addBox(faces, 0, 67.5, boxZMid, 58, 3, 27, obsidianDark); // Bottom wall
 
       // Interior components (rendered whenever lid is opening or open)
       if (cam.lidAngle > 0.04) {
@@ -552,55 +578,55 @@ export default function Meteora3DLiveTwin({
         const gpsCeramic: [number, number, number] = [212, 192, 138];
 
         // 2S Li-Ion 18650 Red Battery Cells tucked at top behind PCB
-        addCylinder(faces, [-14, -7, 8], [-14, 6, 8], 5.4, 10, cellRed);
-        addCylinder(faces, [0, -7, 8], [0, 6, 8], 5.4, 10, cellRed);
+        addCylinder(faces, [-14, -7, 15], [-14, 6, 15], 5.4, 10, cellRed);
+        addCylinder(faces, [0, -7, 15], [0, 6, 15], 5.4, 10, cellRed);
 
         // u-blox NEO GPS Module + Cream Ceramic Patch Antenna (top-right)
-        addBox(faces, 14, -6, 12, 16, 6, 11, [48, 56, 66]);
-        addBox(faces, 14, -9.5, 12, 13, 3, 9, gpsCeramic);
-        addCylinder(faces, [10, -4, 16.5], [10, -4, 18.2], 1.4, 8, [239, 68, 68], live.online ? 0.9 : 0);
+        addBox(faces, 14, -6, 19, 16, 6, 11, [48, 56, 66]);
+        addBox(faces, 14, -9.5, 19, 13, 3, 9, gpsCeramic);
+        addCylinder(faces, [10, -4, 23.5], [10, -4, 25.2], 1.4, 8, [239, 68, 68], live.online ? 0.9 : 0);
 
         // Blue METEORA_LITE Main PCB + 4 corner standoffs
-        addBox(faces, 0, 29, 9.5, 48, 60, 2.2, pcbBlue);
-        addCylinder(faces, [-21, 2, 10.8], [-21, 2, 12.2], 1.7, 8, capSilver);
-        addCylinder(faces, [21, 2, 10.8], [21, 2, 12.2], 1.7, 8, capSilver);
-        addCylinder(faces, [-21, 56, 10.8], [-21, 56, 12.2], 1.7, 8, capSilver);
-        addCylinder(faces, [21, 56, 10.8], [21, 56, 12.2], 1.7, 8, capSilver);
+        addBox(faces, 0, 29, 16.5, 48, 60, 2.2, pcbBlue);
+        addCylinder(faces, [-21, 2, 17.8], [-21, 2, 19.2], 1.7, 8, capSilver);
+        addCylinder(faces, [21, 2, 17.8], [21, 2, 19.2], 1.7, 8, capSilver);
+        addCylinder(faces, [-21, 56, 17.8], [-21, 56, 19.2], 1.7, 8, capSilver);
+        addCylinder(faces, [21, 56, 17.8], [21, 56, 19.2], 1.7, 8, capSilver);
 
         // Top row of 4 white JST sensor connectors + wire bundle
-        addBox(faces, -15, 2, 13, 9, 4.5, 5, jstWhite);
-        addBox(faces, -5, 2, 13, 7, 4.5, 5, jstWhite);
-        addBox(faces, 6, 2, 13, 7, 4.5, 5, jstWhite);
-        addBox(faces, 15, 2, 13, 7, 4.5, 5, jstWhite);
-        addCylinder(faces, [0, -14, 13], [0, 1, 15], 3.2, 8, [26, 28, 32]); // Top cable gland harness
+        addBox(faces, -15, 2, 20, 9, 4.5, 5, jstWhite);
+        addBox(faces, -5, 2, 20, 7, 4.5, 5, jstWhite);
+        addBox(faces, 6, 2, 20, 7, 4.5, 5, jstWhite);
+        addBox(faces, 15, 2, 20, 7, 4.5, 5, jstWhite);
+        addCylinder(faces, [0, -14, 20], [0, 1, 22], 3.2, 8, [26, 28, 32]);
 
         // ESP32-WROOM-32 DevKit (mid-left on blue PCB) + Metallic RF Can + Red Power LED
-        addBox(faces, -8, 22, 13.8, 30, 17, 3.2, espDark);
-        addBox(faces, -16, 22, 16.5, 11, 12, 2.4, rfSilver); // ESP-WROOM-32 shield
-        addBox(faces, 6, 22, 15.8, 4.5, 5.5, 2.2, capSilver); // Micro-USB port
-        addCylinder(faces, [-5, 22, 15.5], [-5, 22, 17.0], 1.5, 8, [239, 68, 68], live.online ? 1.0 : 0);
+        addBox(faces, -8, 22, 20.8, 30, 17, 3.2, espDark);
+        addBox(faces, -16, 22, 23.5, 11, 12, 2.4, rfSilver);
+        addBox(faces, 6, 22, 22.8, 4.5, 5.5, 2.2, capSilver);
+        addCylinder(faces, [-5, 22, 22.5], [-5, 22, 24.0], 1.5, 8, [239, 68, 68], live.online ? 1.0 : 0);
 
         // Bottom-left DC-DC Converter: Copper Toroid Inductor + Two 220uF Caps + Blue Trimpot
-        addCylinder(faces, [-6, 36, 11], [-6, 36, 17], 3.8, 10, capSilver);
-        addCylinder(faces, [-7, 46, 11], [-7, 46, 15.5], 5.2, 12, copperCoil);
-        addCylinder(faces, [-7, 46, 11.2], [-7, 46, 16.0], 2.2, 8, espDark);
-        addBox(faces, -1, 46, 14, 3.5, 7, 5, termBlue); // Trimpot
-        addCylinder(faces, [-6, 55, 11], [-6, 55, 17], 3.8, 10, capSilver);
-        addBox(faces, -16, 54, 13.5, 7, 5.5, 5.5, termBlue);
+        addCylinder(faces, [-6, 36, 18], [-6, 36, 24], 3.8, 10, capSilver);
+        addCylinder(faces, [-7, 46, 18], [-7, 46, 22.5], 5.2, 12, copperCoil);
+        addCylinder(faces, [-7, 46, 18.2], [-7, 46, 23.0], 2.2, 8, espDark);
+        addBox(faces, -1, 46, 21, 3.5, 7, 5, termBlue);
+        addCylinder(faces, [-6, 55, 18], [-6, 55, 24], 3.8, 10, capSilver);
+        addBox(faces, -16, 54, 20.5, 7, 5.5, 5.5, termBlue);
 
         // Bottom-center Green 2S Battery Charger / BMS Board
-        addBox(faces, 7, 47, 13.2, 11, 18, 2.6, bmsGreen);
-        addBox(faces, 7, 57, 14, 8, 5, 5.5, termBlue);
+        addBox(faces, 7, 47, 20.2, 11, 18, 2.6, bmsGreen);
+        addBox(faces, 7, 57, 21, 8, 5, 5.5, termBlue);
 
         // Bottom-right Black BLX-A Fuse/Relay Block + 3 White LED JST Headers (J_LED1..3)
-        addBox(faces, 17.5, 45, 14.5, 7.5, 16, 7.5, [24, 26, 30]);
-        addBox(faces, 23, 33, 13.5, 4.5, 13, 5, jstWhite);
+        addBox(faces, 17.5, 45, 21.5, 7.5, 16, 7.5, [24, 26, 30]);
+        addBox(faces, 23, 33, 20.5, 4.5, 13, 5, jstWhite);
       }
 
-      // Hinged Front Lid + 3 Status LEDs (hinge on right edge x=28, z=29)
+      // Hinged Front Lid + 3 Status LEDs (hinge on right edge x=28, z=boxZFront)
       const hingeX = 28;
-      const hingeZ = 29;
-      addHingedBox(faces, 0, 26, 29.5, 56, 84, 3, hingeX, hingeZ, cam.lidAngle, matteBlack);
+      const hingeZ = boxZFront;
+      addHingedBox(faces, 0, 26, boxZFront + 0.5, 56, 84, 3, hingeX, hingeZ, cam.lidAngle, matteBlack);
 
       // LED 1 (Left): Power (Green solid when online)
       const ledPowerCol: [number, number, number] = live.online
@@ -621,81 +647,106 @@ export default function Meteora3DLiveTwin({
         ? [56, 189, 248]
         : [28, 48, 62];
 
-      addHingedCylinder(faces, [-14, 52, 30.8], [-14, 52, 33.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledPowerCol, live.online ? 1 : 0);
-      addHingedCylinder(faces, [0, 52, 30.8], [0, 52, 33.6], 3.7, 12, hingeX, hingeZ, cam.lidAngle, ledFaultRgbCol, live.anyFault ? 1 : 0);
-      addHingedCylinder(faces, [14, 52, 30.8], [14, 52, 33.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledWifiCol, wifiPulseOn ? 1 : 0);
+      addHingedCylinder(faces, [-14, 52, boxZFront + 1.8], [-14, 52, boxZFront + 4.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledPowerCol, live.online ? 1 : 0);
+      addHingedCylinder(faces, [0, 52, boxZFront + 1.8], [0, 52, boxZFront + 4.6], 3.7, 12, hingeX, hingeZ, cam.lidAngle, ledFaultRgbCol, live.anyFault ? 1 : 0);
+      addHingedCylinder(faces, [14, 52, boxZFront + 1.8], [14, 52, boxZFront + 4.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledWifiCol, wifiPulseOn ? 1 : 0);
 
-      // 4. Integrated SHT31 + GUVA-S12SD Radiation Shield
-      const shtTint: [number, number, number] = live.shtFault
-        ? [135, 42, 48]
-        : shieldBlack;
-      addCylinder(faces, [0, -68, 0], [0, -65, 0], 11, 14, satinCharcoal);
-      for (let i = 0; i < 6; i++) {
-        const y = -64 - i * 8;
-        addCylinder(faces, [0, y, 0], [0, y - 3.6, 0], 21, 16, shtTint);
-        addCylinder(faces, [0, y - 3.6, 0], [0, y - 7.5, 0], 12.5, 12, obsidianDark);
-      }
-      addCylinder(faces, [0, -110, 0], [0, -114.5, 0], 22.5, 16, anodizedTrim);
-      addCylinder(faces, [0, -114.5, 0], [0, -116.5, 0], 8.5, 14, [56, 189, 248], live.online ? 0.55 : 0);
+      // 4. Flat Matte-Black Crossbar Arm (exact match to real METEORA station!)
+      addBox(faces, 0, -104, 0, 152, 5.2, 13, satinCharcoal);
+      addBox(faces, 0, -104, 0, 22, 8.5, 16, matteBlack);
 
-      // 5. Crossbar Arms
-      addCylinder(faces, [-64, -104, 0], [64, -104, 0], 4.2, 10, satinCharcoal);
-      addBox(faces, 0, -104, 0, 17, 13, 15, anodizedTrim);
-
-      // 6. Left: 3-Cup Anemometer (spinning with live wind speed)
-      addCylinder(faces, [-64, -104, 0], [-64, -126, 0], 4.4, 10, matteBlack);
-      addCylinder(faces, [-64, -125, 0], [-64, -133, 0], 7.4, 12, anodizedTrim);
+      // 5. CENTER TOP: 3-Cup Anemometer mounted directly on top of the center pole!
+      addCylinder(faces, [0, -104, 0], [0, -118, 0], 8.5, 14, matteBlack);
+      addCylinder(faces, [0, -118, 0], [0, -142, 0], 11.5, 16, satinCharcoal);
+      addCylinder(faces, [0, -142, 0], [0, -146, 0], 9.5, 14, anodizedTrim);
       for (let i = 0; i < 3; i++) {
         const a = cam.cupAngle + (i * Math.PI * 2) / 3;
-        const dx = Math.cos(a) * 26;
-        const dz = Math.sin(a) * 26;
+        const dx = Math.cos(a) * 34;
+        const dz = Math.sin(a) * 34;
         addCylinder(
           faces,
-          [-64, -129, 0],
-          [-64 + dx, -129, dz],
-          1.8,
-          6,
+          [0, -134, 0],
+          [dx, -134, dz],
+          2.0,
+          8,
           anodizedTrim
         );
-        addBox(faces, -64 + dx, -129, dz, 11, 10, 11, satinCharcoal);
+        // Rounded hemispherical-style matte-black anemometer cup
+        addCylinder(
+          faces,
+          [dx - Math.sin(a) * 3, -134, dz + Math.cos(a) * 3],
+          [dx + Math.sin(a) * 6, -134, dz - Math.cos(a) * 6],
+          10.5,
+          12,
+          matteBlack
+        );
       }
 
-      // 7. Right: 360° Wind Vane (tracking live wind direction!)
+      // 6. LEFT ARM (pointing UP): Integrated SHT31 + GUVA-S12SD Radiation Shield
+      const shtX = -68;
+      const shtTint: [number, number, number] = live.shtFault
+        ? [145, 42, 48]
+        : shieldBlack;
+      addCylinder(faces, [shtX, -104, 0], [shtX, -111, 0], 16, 16, matteBlack);
+      for (let i = 0; i < 5; i++) {
+        const y = -111 - i * 6.8;
+        addCylinder(faces, [shtX, y, 0], [shtX, y - 3.2, 0], 18.5, 16, shtTint);
+        addCylinder(faces, [shtX, y - 3.2, 0], [shtX, y - 6.5, 0], 12, 12, obsidianDark);
+      }
+      addCylinder(faces, [shtX, -145, 0], [shtX, -149, 0], 19, 16, anodizedTrim);
+      addCylinder(faces, [shtX, -149, 0], [shtX, -151, 0], 6.5, 12, [56, 189, 248], live.online ? 0.55 : 0);
+
+      // 7. RIGHT ARM (hanging UPSIDE DOWN underneath crossbar!): 360° Wind Vane
+      const wvX = 68;
       const wvTint: [number, number, number] = live.wvFault
         ? [155, 45, 50]
         : anodizedTrim;
-      addCylinder(faces, [64, -104, 0], [64, -126, 0], 4.4, 10, matteBlack);
-      addCylinder(faces, [64, -125, 0], [64, -133, 0], 6.4, 12, wvTint);
+      // Inverted cylindrical housing hanging below crossbar (y = -102 down to -72)
+      addCylinder(faces, [wvX, -102, 0], [wvX, -88, 0], 8.8, 14, matteBlack);
+      addCylinder(faces, [wvX, -88, 0], [wvX, -70, 0], 11.2, 16, satinCharcoal);
       const va = cam.vaneAngle;
       const vx = Math.cos(va);
       const vz = Math.sin(va);
+      const wvY = -77;
+      // Horizontal rotating vane rod
       addCylinder(
         faces,
-        [64 - vx * 26, -129, -vz * 26],
-        [64 + vx * 22, -129, vz * 22],
+        [wvX - vx * 28, wvY, -vz * 28],
+        [wvX + vx * 28, wvY, vz * 28],
         2.0,
-        6,
+        8,
         wvTint
       );
+      // Front pointer block + tip
       addBox(
         faces,
-        64 + vx * 22,
-        -129,
+        wvX + vx * 22,
+        wvY,
         vz * 22,
-        8.5,
-        8.5,
-        8.5,
-        live.wvFault ? [239, 68, 68] : [56, 189, 248],
-        live.online ? 0.55 : 0
+        10,
+        11,
+        8,
+        live.wvFault ? [239, 68, 68] : matteBlack,
+        live.wvFault ? 0.7 : 0
       );
-      const tailX = 64 - vx * 25;
-      const tailZ = -vz * 25;
+      addCylinder(
+        faces,
+        [wvX + vx * 27, wvY, vz * 27],
+        [wvX + vx * 34, wvY, vz * 34],
+        1.8,
+        8,
+        live.wvFault ? [239, 68, 68] : [56, 189, 248],
+        live.online ? 0.6 : 0
+      );
+      // Rear angled tail fin
+      const tailX = wvX - vx * 26;
+      const tailZ = -vz * 26;
       faces.push({
         pts: [
-          [tailX - vx * 12, -141, tailZ - vz * 12],
-          [tailX + vx * 7, -135, tailZ + vz * 7],
-          [tailX + vx * 7, -123, tailZ + vz * 7],
-          [tailX - vx * 12, -118, tailZ - vz * 12],
+          [tailX - vx * 16, wvY + 14, tailZ - vz * 16],
+          [tailX + vx * 4, wvY + 8, tailZ + vz * 4],
+          [tailX + vx * 4, wvY - 7, tailZ + vz * 4],
+          [tailX - vx * 16, wvY - 11, tailZ - vz * 16],
         ],
         color: matteBlack,
       });
@@ -817,12 +868,12 @@ export default function Meteora3DLiveTwin({
         ctx.stroke();
       }
 
-      // Project interactive glowing sensor anchor pins
+      // Project interactive glowing sensor anchor pins (matching exact real hardware positions!)
       const rawAnchors: Array<{ id: SensorPartId; pos: Vec3; radius: number; fault: boolean }> = [
-        { id: "anemometer", pos: [-64, -126, 0], radius: 46, fault: false },
-        { id: "sht_uv", pos: [0, -88, 0], radius: 44, fault: live.shtFault },
-        { id: "wind_vane", pos: [64, -126, 0], radius: 46, fault: live.wvFault },
-        { id: "enclosure", pos: [0, 26, 30], radius: 52, fault: live.gpsFault },
+        { id: "anemometer", pos: [0, -134, 0], radius: 46, fault: false },
+        { id: "sht_uv", pos: [-68, -128, 0], radius: 44, fault: live.shtFault },
+        { id: "wind_vane", pos: [68, -78, 0], radius: 46, fault: live.wvFault },
+        { id: "enclosure", pos: [0, 26, 36], radius: 52, fault: live.gpsFault },
         { id: "tripod", pos: [0, 126, 0], radius: 54, fault: false },
       ];
 
@@ -1118,7 +1169,7 @@ export default function Meteora3DLiveTwin({
   }, [activePart, hoveredPart, pointerPos]);
 
   return (
-    <div className="twin-stage">
+    <div className="twin-stage" ref={stageRef}>
       {/* Top Floating Live Status Strip */}
       <div className="twin-hud-top">
         <div className="twin-hud-badge">
@@ -1258,6 +1309,14 @@ export default function Meteora3DLiveTwin({
             title="Reset 3D view"
           >
             <RotateCcw size={14} />
+          </button>
+          <button
+            type="button"
+            className="twin-icon-btn"
+            onClick={() => void toggleFullscreen()}
+            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+          >
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
         </div>
       </div>
