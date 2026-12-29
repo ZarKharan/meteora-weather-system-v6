@@ -817,7 +817,7 @@ export default function Meteora3DLiveTwin({
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (const c of cardinals) {
-        const rp = rotatePoint([Math.sin(c.angle) * 130, 181, -Math.cos(c.angle) * 130], cam.yaw, cam.pitch);
+        const rp = rotatePoint([-Math.sin(c.angle) * 130, 181, Math.cos(c.angle) * 130], cam.yaw, cam.pitch);
         const s = fov / (camZ - rp[2]);
         ctx.fillStyle = c.color;
         ctx.fillText(c.label, cx + rp[0] * s, cy + rp[1] * s);
