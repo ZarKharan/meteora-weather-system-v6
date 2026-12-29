@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BookOpen,
-  Cable,
+  Box,
   ChartNoAxesCombined,
   CloudSunRain,
   Cpu,
@@ -282,17 +282,15 @@ export default function DashboardShell({
             <Cpu size={17} />
             <span>{lang === "en" ? "Hardware & Sensors" : "Perangkat & Sensor"}</span>
           </button>
-          {isAdmin && (
-            <button
-              type="button"
-              className={`m-nav-link m-rail-btn ${pathname === "/dashboard/integration" ? "active" : ""}`}
-              onMouseEnter={(e) => moveOrb(lang === "en" ? "ESP32 Integration" : "Integrasi ESP32", e.currentTarget)}
-              onClick={() => navigateTo("/dashboard/integration")}
-            >
-              <Cable size={17} />
-              <span>{lang === "en" ? "ESP32 Integration" : "Integrasi ESP32"}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={`m-nav-link m-rail-btn ${pathname === "/dashboard/twin" ? "active" : ""}`}
+            onMouseEnter={(e) => moveOrb("3D Live Twin", e.currentTarget)}
+            onClick={() => navigateTo("/dashboard/twin")}
+          >
+            <Box size={17} />
+            <span>3D Live Twin</span>
+          </button>
           <button
             type="button"
             className={`m-nav-link m-rail-btn ${pathname === "/dashboard/team" ? "active" : ""}`}
