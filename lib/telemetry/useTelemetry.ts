@@ -73,6 +73,8 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
   const [latestEvent, setLatestEvent] = useState<TelemetryRow | null>(null);
   const [rows, setRows] = useState<TelemetryRow[]>([]);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [wifiFallbackGps, setWifiFallbackGps] = useState<GpsPosition | null>(null);
+  const wifiGeoAttemptedRef = useRef(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const hasLoadedOnce = useRef(false);
@@ -296,15 +298,109 @@ export function useTelemetry(options: UseTelemetryOptions = {}): UseTelemetrySta
     [settings.deviceId, latestHeartbeat, latestData, latestEvent, effectiveNowIso]
   );
 
-  const gpsPosition = useMemo(() => {
+  const hardwareGps = useMemo(() => {
     const direct = extractValidGps(latestData);
-    if (direct) return direct;
+    if (direct) return { ...direct, source: "gps" as const };
     for (let i = rows.length - 1; i >= 0; i -= 1) {
       const candidate = extractValidGps(rows[i]);
-      if (candidate) return candidate;
+      if (candidate) return { ...candidate, source: "gps" as const };
     }
     return null;
   }, [latestData, rows]);
+
+  // Hybrid Geolocation: while device is online on Wi-Fi and hardware GPS has no fix yet,
+  // resolve approximate Wi-Fi location (browser Wi-Fi positioning -> Vercel IP fallback).
+  // Automatically yields to hardwareGps the moment u-blox NEO locks satellites.
+  useEffect(() => {
+    if (!deviceStatus.online || !deviceStatus.wifiConnected || hardwareGps) return;
+    if (wifiFallbackGps || wifiGeoAttemptedRef.current) return;
+    wifiGeoAttemptedRef.current = true;
+
+    let alive = true;
+    const cacheKey = "meteora_wifi_geo_v1";
+
+    try {
+      const cachedRaw = window.sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw) as GpsPosition;
+        if (
+          parsed &&
+          typeof parsed.latitude === "number" &&
+          typeof parsed.longitude === "number"
+        ) {
+          setWifiFallbackGps({ ...parsed, source: "wifi" });
+          return;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const saveAndSet = (lat: number, lng: number) => {
+      if (!alive) return;
+      const pos: GpsPosition = {
+        latitude: lat,
+        longitude: lng,
+        gpsFix: false,
+        satellites: 0,
+        updatedAt: new Date().toISOString(),
+        source: "wifi",
+      };
+      setWifiFallbackGps(pos);
+      try {
+        window.sessionStorage.setItem(cacheKey, JSON.stringify(pos));
+      } catch {
+        // ignore
+      }
+    };
+
+    const fetchIpFallback = async () => {
+      try {
+        const res = await fetch("/api/geo/ip", { cache: "no-store" });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok?: boolean;
+          latitude?: number;
+          longitude?: number;
+        };
+        if (
+          json.ok &&
+          typeof json.latitude === "number" &&
+          typeof json.longitude === "number"
+        ) {
+          saveAndSet(json.latitude, json.longitude);
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          saveAndSet(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {
+          void fetchIpFallback();
+        },
+        { enableHighAccuracy: false, timeout: 5000, maximumAge: 300_000 }
+      );
+    } else {
+      void fetchIpFallback();
+    }
+
+    return () => {
+      alive = false;
+    };
+  }, [deviceStatus.online, deviceStatus.wifiConnected, hardwareGps, wifiFallbackGps]);
+
+  const gpsPosition = useMemo(() => {
+    if (hardwareGps) return hardwareGps;
+    if (deviceStatus.online && deviceStatus.wifiConnected && wifiFallbackGps) {
+      return wifiFallbackGps;
+    }
+    return null;
+  }, [hardwareGps, deviceStatus.online, deviceStatus.wifiConnected, wifiFallbackGps]);
 
   return {
     settings,

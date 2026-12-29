@@ -914,7 +914,11 @@ export default function SensorInstrumentDeck({
 
           <div className="inst-gps-body">
             <div className="inst-gps-place-block">
-              <span className="inst-gps-place-label">LOKASI TERDETEKSI</span>
+              <span className="inst-gps-place-label">
+                {isOnline && gpsPosition?.source === "wifi"
+                  ? "LOKASI WI-FI (SEMENTARA)"
+                  : "LOKASI TERDETEKSI"}
+              </span>
               <strong
                 className={`inst-gps-place-hero ${!isOnline || !gpsPosition ? "m-na" : ""}`}
                 title={geoPlace?.fullName || ""}
@@ -964,6 +968,8 @@ export default function SensorInstrumentDeck({
               <small>
                 {!isOnline
                   ? "0 satelit (Offline)"
+                  : gpsPosition?.source === "wifi"
+                  ? "Estimasi Wi-Fi · Menunggu GPS Fix"
                   : gpsPosition
                   ? gpsPosition.satellites !== null
                     ? `${gpsPosition.satellites} satelit · Fix Aktif`

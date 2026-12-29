@@ -120,12 +120,19 @@ export default function WeatherMap({
           <MapPin size={15} />
           <span>
             {online ? (
-              <>
-                <strong>{geoPlace ? geoPlace.shortName : "GPS Fix Aktif"}</strong>
-                {gpsPosition.satellites !== null
-                  ? ` · ${gpsPosition.satellites} satelit`
-                  : ""}
-              </>
+              gpsPosition.source === "wifi" ? (
+                <>
+                  <strong>{geoPlace ? geoPlace.shortName : "Estimasi Wi-Fi"}</strong>
+                  {" · Estimasi Wi-Fi (Menunggu GPS Fix)"}
+                </>
+              ) : (
+                <>
+                  <strong>{geoPlace ? geoPlace.shortName : "GPS Fix Aktif"}</strong>
+                  {gpsPosition.satellites !== null
+                    ? ` · ${gpsPosition.satellites} satelit`
+                    : ""}
+                </>
+              )
             ) : (
               <>
                 <strong>Perangkat Offline</strong> · Menunggu sinyal perangkat

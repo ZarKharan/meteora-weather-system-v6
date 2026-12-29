@@ -63,6 +63,7 @@ export interface GpsPosition {
   gpsFix: boolean;
   satellites: number | null;
   updatedAt: string;
+  source?: "gps" | "wifi";
 }
 
 export interface SensorAvailability {
