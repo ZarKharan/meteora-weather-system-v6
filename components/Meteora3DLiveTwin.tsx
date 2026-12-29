@@ -44,6 +44,7 @@ interface Face3D {
   color: [number, number, number];
   alpha?: number;
   emissive?: number;
+  zBias?: number;
 }
 
 type SensorPartId = "anemometer" | "sht_uv" | "wind_vane" | "enclosure" | "tripod";
@@ -99,7 +100,8 @@ function addBox(
   sy: number,
   sz: number,
   color: [number, number, number],
-  emissive = 0
+  emissive = 0,
+  zBias = 0
 ) {
   const hx = sx / 2;
   const hy = sy / 2;
@@ -127,6 +129,7 @@ function addBox(
       pts: [v[q[0]], v[q[1]], v[q[2]], v[q[3]]],
       color,
       emissive,
+      zBias,
     });
   }
 }
@@ -138,7 +141,8 @@ function addCylinder(
   radius: number,
   segments: number,
   color: [number, number, number],
-  emissive = 0
+  emissive = 0,
+  zBias = 0
 ) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
@@ -180,10 +184,11 @@ function addCylinder(
       pts: [ring1[i], ring1[ni], ring2[ni], ring2[i]],
       color,
       emissive,
+      zBias,
     });
   }
-  faces.push({ pts: ring1, color, emissive });
-  faces.push({ pts: [...ring2].reverse(), color, emissive });
+  faces.push({ pts: ring1, color, emissive, zBias });
+  faces.push({ pts: [...ring2].reverse(), color, emissive, zBias });
 }
 
 function rotateAroundHingeY(p: Vec3, hingeX: number, hingeZ: number, angle: number): Vec3 {
@@ -564,8 +569,10 @@ export default function Meteora3DLiveTwin({
       addBox(faces, 0, -15.5, boxZMid, 58, 3, 27, obsidianDark); // Top wall
       addBox(faces, 0, 67.5, boxZMid, 58, 3, 27, obsidianDark); // Bottom wall
 
-      // Interior components (rendered whenever lid is opening or open)
-      if (cam.lidAngle > 0.04) {
+      // Interior components: ONLY render when lid is open AND camera is looking from the front
+      // (prevents any bleed-through when orbiting behind the solid black back wall!)
+      const viewingFrontOfBox = Math.cos(cam.yaw) > -0.18;
+      if (cam.lidAngle > 0.04 && viewingFrontOfBox) {
         const pcbBlue: [number, number, number] = [14, 114, 184];
         const espDark: [number, number, number] = [28, 31, 38];
         const rfSilver: [number, number, number] = [176, 186, 198];
@@ -577,50 +584,51 @@ export default function Meteora3DLiveTwin({
         const cellRed: [number, number, number] = [206, 46, 46];
         const gpsCeramic: [number, number, number] = [212, 192, 138];
 
-        // 2S Li-Ion 18650 Red Battery Cells tucked at top behind PCB
-        addCylinder(faces, [-14, -7, 15], [-14, 6, 15], 5.4, 10, cellRed);
-        addCylinder(faces, [0, -7, 15], [0, 6, 15], 5.4, 10, cellRed);
+        // Layer +2: 2S Li-Ion 18650 Red Battery Cells tucked at top behind PCB
+        addCylinder(faces, [-14, -7, 15], [-14, 4, 15], 5.4, 10, cellRed, 0, 2);
+        addCylinder(faces, [0, -7, 15], [0, 4, 15], 5.4, 10, cellRed, 0, 2);
 
-        // u-blox NEO GPS Module + Cream Ceramic Patch Antenna (top-right)
-        addBox(faces, 14, -6, 19, 16, 6, 11, [48, 56, 66]);
-        addBox(faces, 14, -9.5, 19, 13, 3, 9, gpsCeramic);
-        addCylinder(faces, [10, -4, 23.5], [10, -4, 25.2], 1.4, 8, [239, 68, 68], live.online ? 0.9 : 0);
+        // Layer +5: Blue METEORA_LITE Main PCB (strictly in front of back wall)
+        addBox(faces, 0, 29, 16.5, 48, 60, 2.2, pcbBlue, 0, 5);
+        addCylinder(faces, [-21, 2, 17.8], [-21, 2, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [21, 2, 17.8], [21, 2, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [-21, 56, 17.8], [-21, 56, 19.2], 1.7, 8, capSilver, 0, 9);
+        addCylinder(faces, [21, 56, 17.8], [21, 56, 19.2], 1.7, 8, capSilver, 0, 9);
 
-        // Blue METEORA_LITE Main PCB + 4 corner standoffs
-        addBox(faces, 0, 29, 16.5, 48, 60, 2.2, pcbBlue);
-        addCylinder(faces, [-21, 2, 17.8], [-21, 2, 19.2], 1.7, 8, capSilver);
-        addCylinder(faces, [21, 2, 17.8], [21, 2, 19.2], 1.7, 8, capSilver);
-        addCylinder(faces, [-21, 56, 17.8], [-21, 56, 19.2], 1.7, 8, capSilver);
-        addCylinder(faces, [21, 56, 17.8], [21, 56, 19.2], 1.7, 8, capSilver);
+        // Layer +10: u-blox NEO GPS Module + Cream Ceramic Patch Antenna (top-right)
+        addBox(faces, 14, -6, 19, 16, 6, 11, [48, 56, 66], 0, 10);
+        addBox(faces, 14, -9.5, 19, 13, 3, 9, gpsCeramic, 0, 14);
+        addCylinder(faces, [10, -4, 23.5], [10, -4, 25.2], 1.5, 8, [239, 68, 68], live.online ? 0.95 : 0, 16);
 
-        // Top row of 4 white JST sensor connectors + wire bundle
-        addBox(faces, -15, 2, 20, 9, 4.5, 5, jstWhite);
-        addBox(faces, -5, 2, 20, 7, 4.5, 5, jstWhite);
-        addBox(faces, 6, 2, 20, 7, 4.5, 5, jstWhite);
-        addBox(faces, 15, 2, 20, 7, 4.5, 5, jstWhite);
-        addCylinder(faces, [0, -14, 20], [0, 1, 22], 3.2, 8, [26, 28, 32]);
+        // Layer +11: Top row of 4 white JST sensor connectors + wire bundle
+        addBox(faces, -15, 2, 20, 9, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, -5, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, 6, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addBox(faces, 15, 2, 20, 7, 4.5, 5, jstWhite, 0, 11);
+        addCylinder(faces, [0, -14, 20], [0, 1, 22], 3.2, 8, [26, 28, 32], 0, 12);
 
-        // ESP32-WROOM-32 DevKit (mid-left on blue PCB) + Metallic RF Can + Red Power LED
-        addBox(faces, -8, 22, 20.8, 30, 17, 3.2, espDark);
-        addBox(faces, -16, 22, 23.5, 11, 12, 2.4, rfSilver);
-        addBox(faces, 6, 22, 22.8, 4.5, 5.5, 2.2, capSilver);
-        addCylinder(faces, [-5, 22, 22.5], [-5, 22, 24.0], 1.5, 8, [239, 68, 68], live.online ? 1.0 : 0);
+        // Layer +12: ESP32-WROOM-32 DevKit (mid-left on blue PCB)
+        addBox(faces, -7, 21, 21.0, 30, 17, 3.2, espDark, 0, 12);
+        // Layer +18: Metallic RF Shield Can, USB Port & Red Power LED strictly ON TOP of ESP32
+        addBox(faces, -15, 21, 23.8, 11, 12, 2.4, rfSilver, 0, 18);
+        addBox(faces, 7, 21, 23.0, 4.5, 5.5, 2.2, capSilver, 0, 18);
+        addCylinder(faces, [-4, 21, 22.8], [-4, 21, 24.4], 1.6, 8, [239, 68, 68], live.online ? 1.0 : 0, 20);
 
-        // Bottom-left DC-DC Converter: Copper Toroid Inductor + Two 220uF Caps + Blue Trimpot
-        addCylinder(faces, [-6, 36, 18], [-6, 36, 24], 3.8, 10, capSilver);
-        addCylinder(faces, [-7, 46, 18], [-7, 46, 22.5], 5.2, 12, copperCoil);
-        addCylinder(faces, [-7, 46, 18.2], [-7, 46, 23.0], 2.2, 8, espDark);
-        addBox(faces, -1, 46, 21, 3.5, 7, 5, termBlue);
-        addCylinder(faces, [-6, 55, 18], [-6, 55, 24], 3.8, 10, capSilver);
-        addBox(faces, -16, 54, 20.5, 7, 5.5, 5.5, termBlue);
+        // Layer +12..16: Bottom-left DC-DC Converter: Copper Toroid + Two 220uF Caps + Blue Trimpot
+        addCylinder(faces, [-6, 36, 18], [-6, 36, 24], 3.8, 10, capSilver, 0, 12);
+        addCylinder(faces, [-7, 46, 18], [-7, 46, 22.5], 5.2, 12, copperCoil, 0, 12);
+        addCylinder(faces, [-7, 46, 18.2], [-7, 46, 23.2], 2.2, 8, espDark, 0, 16);
+        addBox(faces, -1, 46, 21, 3.5, 7, 5, termBlue, 0, 13);
+        addCylinder(faces, [-6, 55, 18], [-6, 55, 24], 3.8, 10, capSilver, 0, 12);
+        addBox(faces, -16, 54, 20.5, 7, 5.5, 5.5, termBlue, 0, 12);
 
-        // Bottom-center Green 2S Battery Charger / BMS Board
-        addBox(faces, 7, 47, 20.2, 11, 18, 2.6, bmsGreen);
-        addBox(faces, 7, 57, 21, 8, 5, 5.5, termBlue);
+        // Layer +12: Bottom-center Green 2S Battery Charger / BMS Board
+        addBox(faces, 7, 47, 20.2, 11, 18, 2.6, bmsGreen, 0, 12);
+        addBox(faces, 7, 57, 21, 8, 5, 5.5, termBlue, 0, 14);
 
-        // Bottom-right Black BLX-A Fuse/Relay Block + 3 White LED JST Headers (J_LED1..3)
-        addBox(faces, 17.5, 45, 21.5, 7.5, 16, 7.5, [24, 26, 30]);
-        addBox(faces, 23, 33, 20.5, 4.5, 13, 5, jstWhite);
+        // Layer +12: Bottom-right Black BLX-A Fuse/Relay Block + 3 White LED JST Headers
+        addBox(faces, 17.5, 45, 21.5, 7.5, 16, 7.5, [24, 26, 30], 0, 12);
+        addBox(faces, 23, 33, 20.5, 4.5, 13, 5, jstWhite, 0, 13);
       }
 
       // Hinged Front Lid + 3 Status LEDs (hinge on right edge x=28, z=boxZFront)
@@ -844,7 +852,7 @@ export default function Meteora3DLiveTwin({
         });
         const rimBoost = f.emissive ? 0 : Math.max(0, diff - 0.42) * 56;
         return {
-          z: avgZ,
+          z: avgZ + (f.zBias ?? 0),
           screenPts,
           r: Math.min(255, Math.round(f.color[0] * shade + rimBoost * 0.65)),
           g: Math.min(255, Math.round(f.color[1] * shade + rimBoost * 0.88)),
