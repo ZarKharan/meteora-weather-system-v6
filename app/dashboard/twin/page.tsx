@@ -24,7 +24,7 @@ export default function LiveTwin3DPage() {
   return (
     <DashboardShell
       title="3D Live Twin"
-      subtitle="Visualisasi 3D interaktif METEORA dengan animasi & pembacaan nilai sensor real-time."
+      subtitle="Visualisasi 3D interaktif penuh — buka box ESP32 & arahkan ke sensor untuk nilai real-time."
       deviceStatus={deviceStatus}
       actions={
         <button
@@ -41,12 +41,14 @@ export default function LiveTwin3DPage() {
         </button>
       }
     >
-      <Meteora3DLiveTwin
-        deviceStatus={deviceStatus}
-        latestData={latestData}
-        gpsPosition={gpsPosition}
-        realtimeConnected={realtimeConnected}
-      />
+      <div className="twin-fullscreen-wrap">
+        <Meteora3DLiveTwin
+          deviceStatus={deviceStatus}
+          latestData={latestData}
+          gpsPosition={gpsPosition}
+          realtimeConnected={realtimeConnected}
+        />
+      </div>
     </DashboardShell>
   );
 }

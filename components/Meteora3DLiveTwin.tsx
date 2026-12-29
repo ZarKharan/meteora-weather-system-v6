@@ -10,8 +10,10 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  Box,
   Compass,
   Cpu,
+  DoorOpen,
   Pause,
   Play,
   RotateCcw,
@@ -182,6 +184,62 @@ function addCylinder(
   faces.push({ pts: [...ring2].reverse(), color, emissive });
 }
 
+function rotateAroundHingeY(p: Vec3, hingeX: number, hingeZ: number, angle: number): Vec3 {
+  const dx = p[0] - hingeX;
+  const dz = p[2] - hingeZ;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [hingeX + dx * c - dz * s, p[1], hingeZ + dx * s + dz * c];
+}
+
+function addHingedBox(
+  faces: Face3D[],
+  cx: number,
+  cy: number,
+  cz: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  hingeX: number,
+  hingeZ: number,
+  hingeAngle: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const startIdx = faces.length;
+  addBox(faces, cx, cy, cz, sx, sy, sz, color, emissive);
+  if (Math.abs(hingeAngle) > 0.001) {
+    for (let i = startIdx; i < faces.length; i++) {
+      faces[i].pts = faces[i].pts.map((pt) =>
+        rotateAroundHingeY(pt, hingeX, hingeZ, hingeAngle)
+      );
+    }
+  }
+}
+
+function addHingedCylinder(
+  faces: Face3D[],
+  p1: Vec3,
+  p2: Vec3,
+  radius: number,
+  segments: number,
+  hingeX: number,
+  hingeZ: number,
+  hingeAngle: number,
+  color: [number, number, number],
+  emissive = 0
+) {
+  const startIdx = faces.length;
+  addCylinder(faces, p1, p2, radius, segments, color, emissive);
+  if (Math.abs(hingeAngle) > 0.001) {
+    for (let i = startIdx; i < faces.length; i++) {
+      faces[i].pts = faces[i].pts.map((pt) =>
+        rotateAroundHingeY(pt, hingeX, hingeZ, hingeAngle)
+      );
+    }
+  }
+}
+
 export default function Meteora3DLiveTwin({
   deviceStatus,
   latestData,
@@ -197,6 +255,7 @@ export default function Meteora3DLiveTwin({
     y: 0,
   });
   const [autoRotate, setAutoRotate] = useState(true);
+  const [boxOpen, setBoxOpen] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
 
   const geoPlace = useReverseGeocode(
@@ -258,6 +317,7 @@ export default function Meteora3DLiveTwin({
     gpsFault: false,
     activeHighlight: null as SensorPartId | null,
     autoRotate: true,
+    boxOpen: false,
   });
 
   liveRef.current = {
@@ -271,6 +331,7 @@ export default function Meteora3DLiveTwin({
     gpsFault: faults.gps,
     activeHighlight: hoveredPart ?? pinnedPart,
     autoRotate,
+    boxOpen,
   };
 
   const camRef = useRef({
@@ -288,7 +349,31 @@ export default function Meteora3DLiveTwin({
     velPitch: 0,
     cupAngle: 0,
     vaneAngle: 0,
+    lidAngle: 0,
   });
+
+  function toggleBoxOpen() {
+    setBoxOpen((prev) => {
+      const next = !prev;
+      const cam = camRef.current;
+      if (next) {
+        cam.targetYaw = 0.04;
+        cam.targetPitch = 0.04;
+        cam.targetZoom = 1.56;
+        cam.velYaw = 0;
+        cam.velPitch = 0;
+        setAutoRotate(false);
+        setPinnedPart("enclosure");
+        setZoomPct(156);
+      } else {
+        cam.targetYaw = -0.42;
+        cam.targetPitch = 0.14;
+        cam.targetZoom = 1.0;
+        setZoomPct(100);
+      }
+      return next;
+    });
+  }
 
   function focusPreset(id: SensorPartId) {
     const p = CAMERA_PRESETS[id];
@@ -311,6 +396,7 @@ export default function Meteora3DLiveTwin({
   }
 
   function resetCamera() {
+    setBoxOpen(false);
     focusPreset("tripod");
     setAutoRotate(true);
     setPinnedPart(null);
@@ -409,6 +495,10 @@ export default function Meteora3DLiveTwin({
       while (diffV < -Math.PI) diffV += Math.PI * 2;
       cam.vaneAngle += diffV * (1 - Math.pow(0.88, dtScale));
 
+      // Smooth enclosure lid swing (0 rad closed -> 2.08 rad open on right hinge)
+      const targetLid = live.boxOpen ? 2.08 : 0;
+      cam.lidAngle += (targetLid - cam.lidAngle) * (1 - Math.pow(0.86, dtScale));
+
       const faces: Face3D[] = [];
 
       // 1. Central vertical mast
@@ -440,30 +530,100 @@ export default function Meteora3DLiveTwin({
         );
       }
 
-      // 3. ESP32 Weatherproof Enclosure + Lid + 3 Real-Time Status LEDs
-      addBox(faces, 0, 26, 15, 58, 86, 28, obsidianDark);
-      addBox(faces, 0, 26, 29.5, 54, 82, 3, matteBlack);
-      addBox(faces, 0, 68, 15, 42, 6, 18, satinCharcoal);
+      // 3. ESP32 Weatherproof Enclosure (Hollow Openable Box + Realistic Internal Hardware!)
+      // Outer cavity walls (back, left, right, top, bottom) so opening the lid reveals the real PCB
+      addBox(faces, 0, 26, 2.5, 58, 86, 3, obsidianDark); // Back wall
+      addBox(faces, -27.5, 26, 15.5, 3, 86, 27, obsidianDark); // Left wall
+      addBox(faces, 27.5, 26, 15.5, 3, 86, 27, obsidianDark); // Right wall
+      addBox(faces, 0, -15.5, 15.5, 58, 3, 27, obsidianDark); // Top wall
+      addBox(faces, 0, 67.5, 15.5, 58, 3, 27, obsidianDark); // Bottom wall
 
-      // LED 1: Power (Green)
+      // Interior components (rendered whenever lid is opening or open)
+      if (cam.lidAngle > 0.04) {
+        const pcbBlue: [number, number, number] = [14, 114, 184];
+        const espDark: [number, number, number] = [28, 31, 38];
+        const rfSilver: [number, number, number] = [176, 186, 198];
+        const jstWhite: [number, number, number] = [232, 236, 240];
+        const capSilver: [number, number, number] = [194, 202, 212];
+        const copperCoil: [number, number, number] = [208, 128, 48];
+        const bmsGreen: [number, number, number] = [22, 138, 68];
+        const termBlue: [number, number, number] = [24, 118, 210];
+        const cellRed: [number, number, number] = [206, 46, 46];
+        const gpsCeramic: [number, number, number] = [212, 192, 138];
+
+        // 2S Li-Ion 18650 Red Battery Cells tucked at top behind PCB
+        addCylinder(faces, [-14, -7, 8], [-14, 6, 8], 5.4, 10, cellRed);
+        addCylinder(faces, [0, -7, 8], [0, 6, 8], 5.4, 10, cellRed);
+
+        // u-blox NEO GPS Module + Cream Ceramic Patch Antenna (top-right)
+        addBox(faces, 14, -6, 12, 16, 6, 11, [48, 56, 66]);
+        addBox(faces, 14, -9.5, 12, 13, 3, 9, gpsCeramic);
+        addCylinder(faces, [10, -4, 16.5], [10, -4, 18.2], 1.4, 8, [239, 68, 68], live.online ? 0.9 : 0);
+
+        // Blue METEORA_LITE Main PCB + 4 corner standoffs
+        addBox(faces, 0, 29, 9.5, 48, 60, 2.2, pcbBlue);
+        addCylinder(faces, [-21, 2, 10.8], [-21, 2, 12.2], 1.7, 8, capSilver);
+        addCylinder(faces, [21, 2, 10.8], [21, 2, 12.2], 1.7, 8, capSilver);
+        addCylinder(faces, [-21, 56, 10.8], [-21, 56, 12.2], 1.7, 8, capSilver);
+        addCylinder(faces, [21, 56, 10.8], [21, 56, 12.2], 1.7, 8, capSilver);
+
+        // Top row of 4 white JST sensor connectors + wire bundle
+        addBox(faces, -15, 2, 13, 9, 4.5, 5, jstWhite);
+        addBox(faces, -5, 2, 13, 7, 4.5, 5, jstWhite);
+        addBox(faces, 6, 2, 13, 7, 4.5, 5, jstWhite);
+        addBox(faces, 15, 2, 13, 7, 4.5, 5, jstWhite);
+        addCylinder(faces, [0, -14, 13], [0, 1, 15], 3.2, 8, [26, 28, 32]); // Top cable gland harness
+
+        // ESP32-WROOM-32 DevKit (mid-left on blue PCB) + Metallic RF Can + Red Power LED
+        addBox(faces, -8, 22, 13.8, 30, 17, 3.2, espDark);
+        addBox(faces, -16, 22, 16.5, 11, 12, 2.4, rfSilver); // ESP-WROOM-32 shield
+        addBox(faces, 6, 22, 15.8, 4.5, 5.5, 2.2, capSilver); // Micro-USB port
+        addCylinder(faces, [-5, 22, 15.5], [-5, 22, 17.0], 1.5, 8, [239, 68, 68], live.online ? 1.0 : 0);
+
+        // Bottom-left DC-DC Converter: Copper Toroid Inductor + Two 220uF Caps + Blue Trimpot
+        addCylinder(faces, [-6, 36, 11], [-6, 36, 17], 3.8, 10, capSilver);
+        addCylinder(faces, [-7, 46, 11], [-7, 46, 15.5], 5.2, 12, copperCoil);
+        addCylinder(faces, [-7, 46, 11.2], [-7, 46, 16.0], 2.2, 8, espDark);
+        addBox(faces, -1, 46, 14, 3.5, 7, 5, termBlue); // Trimpot
+        addCylinder(faces, [-6, 55, 11], [-6, 55, 17], 3.8, 10, capSilver);
+        addBox(faces, -16, 54, 13.5, 7, 5.5, 5.5, termBlue);
+
+        // Bottom-center Green 2S Battery Charger / BMS Board
+        addBox(faces, 7, 47, 13.2, 11, 18, 2.6, bmsGreen);
+        addBox(faces, 7, 57, 14, 8, 5, 5.5, termBlue);
+
+        // Bottom-right Black BLX-A Fuse/Relay Block + 3 White LED JST Headers (J_LED1..3)
+        addBox(faces, 17.5, 45, 14.5, 7.5, 16, 7.5, [24, 26, 30]);
+        addBox(faces, 23, 33, 13.5, 4.5, 13, 5, jstWhite);
+      }
+
+      // Hinged Front Lid + 3 Status LEDs (hinge on right edge x=28, z=29)
+      const hingeX = 28;
+      const hingeZ = 29;
+      addHingedBox(faces, 0, 26, 29.5, 56, 84, 3, hingeX, hingeZ, cam.lidAngle, matteBlack);
+
+      // LED 1 (Left): Power (Green solid when online)
       const ledPowerCol: [number, number, number] = live.online
         ? [34, 197, 94]
         : [36, 52, 46];
-      // LED 2: Wi-Fi (Sky-Cyan — matches real 0.5s ON / 3s OFF pulse!)
+      // LED 3 (CENTER): Sensor Fault RGB Red <-> Blue alternating glow!
+      const faultRedPhase = Math.floor(now / 320) % 2 === 0;
+      const ledFaultRgbCol: [number, number, number] = live.anyFault
+        ? faultRedPhase
+          ? [239, 68, 68]
+          : [59, 130, 246]
+        : [42, 46, 56];
+      // LED 2 (Right): Wi-Fi (Sky-Cyan 0.5s ON / 3s OFF pulse when connected)
       const wifiPulseOn = live.wifiConnected
         ? now % 3500 < 500
         : live.online && Math.floor(now / 1000) % 2 === 0;
       const ledWifiCol: [number, number, number] = wifiPulseOn
         ? [56, 189, 248]
         : [28, 48, 62];
-      // LED 3: Sensor Fault (Red — solid bright red if any sensor unplugged!)
-      const ledFaultCol: [number, number, number] = live.anyFault
-        ? [239, 68, 68]
-        : [52, 34, 38];
 
-      addCylinder(faces, [-14, 52, 30.8], [-14, 52, 33.4], 3.3, 12, ledPowerCol, live.online ? 1 : 0);
-      addCylinder(faces, [0, 52, 30.8], [0, 52, 33.4], 3.3, 12, ledWifiCol, wifiPulseOn ? 1 : 0);
-      addCylinder(faces, [14, 52, 30.8], [14, 52, 33.4], 3.3, 12, ledFaultCol, live.anyFault ? 1 : 0);
+      addHingedCylinder(faces, [-14, 52, 30.8], [-14, 52, 33.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledPowerCol, live.online ? 1 : 0);
+      addHingedCylinder(faces, [0, 52, 30.8], [0, 52, 33.6], 3.7, 12, hingeX, hingeZ, cam.lidAngle, ledFaultRgbCol, live.anyFault ? 1 : 0);
+      addHingedCylinder(faces, [14, 52, 30.8], [14, 52, 33.4], 3.3, 12, hingeX, hingeZ, cam.lidAngle, ledWifiCol, wifiPulseOn ? 1 : 0);
 
       // 4. Integrated SHT31 + GUVA-S12SD Radiation Shield
       const shtTint: [number, number, number] = live.shtFault
@@ -557,10 +717,13 @@ export default function Meteora3DLiveTwin({
         cy,
         Math.min(viewW, viewH) * 0.48
       );
+      const faultHaloRed = Math.floor(now / 320) % 2 === 0;
       halo.addColorStop(
         0,
         live.anyFault
-          ? "rgba(239, 68, 68, 0.14)"
+          ? faultHaloRed
+            ? "rgba(239, 68, 68, 0.17)"
+            : "rgba(59, 130, 246, 0.19)"
           : "rgba(56, 189, 248, 0.16)"
       );
       halo.addColorStop(0.55, "rgba(14, 165, 233, 0.05)");
@@ -897,9 +1060,9 @@ export default function Meteora3DLiveTwin({
               : "Menunggu Lokasi",
           },
           {
-            label: "Status LED 1/2/3",
+            label: "Status LED (Kiri/Tengah/Kanan)",
             value: online
-              ? `PWR ON · WiFi ${deviceStatus.wifiConnected ? "PULSE" : "BLINK"} · FAULT ${faults.any ? "ON" : "OFF"}`
+              ? `PWR ON · FAULT ${faults.any ? "RGB R/B" : "OFF"} · WiFi ${deviceStatus.wifiConnected ? "PULSE" : "BLINK"}`
               : "OFF",
           },
         ],
@@ -1032,6 +1195,14 @@ export default function Meteora3DLiveTwin({
       {/* Bottom Interactive Focus & Camera Controls */}
       <div className="twin-controls-bar">
         <div className="twin-focus-pills">
+          <button
+            type="button"
+            className={`twin-pill twin-pill-box ${boxOpen ? "active" : ""}`}
+            onClick={toggleBoxOpen}
+          >
+            {boxOpen ? <Box size={13} /> : <DoorOpen size={13} />}
+            <span>{boxOpen ? "Tutup Box" : "Buka Box"}</span>
+          </button>
           {(
             ["anemometer", "sht_uv", "wind_vane", "enclosure", "tripod"] as SensorPartId[]
           ).map((id) => {

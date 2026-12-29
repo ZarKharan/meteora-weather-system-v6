@@ -1611,13 +1611,18 @@ html[data-theme="dark"] .m-alert-error {
 }
 
 /* =============================================================================
-   3D Live Digital Twin Interactive Stage
+   3D Live Digital Twin Interactive Stage (Full-Screen Edge-to-Edge)
    ============================================================================= */
+.twin-fullscreen-wrap {
+  margin: -18px -22px -24px;
+}
+
 .twin-stage {
   position: relative;
   width: 100%;
-  height: clamp(540px, 76vh, 780px);
-  border-radius: 20px;
+  height: calc(100dvh - 68px);
+  min-height: 560px;
+  border-radius: 0;
   overflow: hidden;
   background: radial-gradient(
     ellipse at 50% 42%,
@@ -1625,8 +1630,7 @@ html[data-theme="dark"] .m-alert-error {
     rgba(8, 20, 36, 0.96) 58%,
     rgba(5, 13, 24, 0.99) 100%
   );
-  border: 1px solid rgba(56, 189, 248, 0.2);
-  box-shadow: 0 22px 60px rgba(2, 8, 20, 0.52);
+  border-top: 1px solid rgba(56, 189, 248, 0.16);
 }
 
 .twin-canvas {
@@ -1811,6 +1815,9 @@ html[data-theme="dark"] .m-alert-error {
 }
 
 .twin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.24);
@@ -1820,6 +1827,11 @@ html[data-theme="dark"] .m-alert-error {
   font-weight: 600;
   cursor: pointer;
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.twin-pill-box {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
 }
 
 .twin-pill:hover,
@@ -1873,8 +1885,12 @@ html[data-theme="dark"] .m-alert-error {
 }
 
 @media (max-width: 768px) {
+  .twin-fullscreen-wrap {
+    margin: -14px -14px -20px;
+  }
   .twin-stage {
-    height: clamp(500px, 72dvh, 640px);
+    height: calc(100dvh - 60px);
+    min-height: 480px;
   }
   .twin-hud-hint {
     display: none;
