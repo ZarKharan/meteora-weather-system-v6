@@ -190,7 +190,21 @@ export function computeDeviceStatus(
   const receivingData =
     online && dataAgeSec !== null && dataAgeSec <= DATA_ACTIVE_TIMEOUT_SEC;
 
-  const batterySource = latestEvent?.battery_voltage ?? latestData?.battery_voltage ?? latestHeartbeat?.battery_voltage ?? null;
+  // Median of recent valid readings (event, data, heartbeat) to ignore single-packet ADC glitches
+  const recentBatts = [
+    latestEvent?.battery_voltage,
+    latestData?.battery_voltage,
+    latestHeartbeat?.battery_voltage,
+  ].filter((v): v is number => isFiniteNumber(v) && v > 0.5);
+  let batterySource: number | null =
+    latestEvent?.battery_voltage ??
+    latestData?.battery_voltage ??
+    latestHeartbeat?.battery_voltage ??
+    null;
+  if (recentBatts.length >= 2) {
+    const sorted = [...recentBatts].sort((a, b) => a - b);
+    batterySource = sorted[Math.floor(sorted.length / 2)];
+  }
   const batteryAvailable = isFiniteNumber(batterySource);
 
   return {

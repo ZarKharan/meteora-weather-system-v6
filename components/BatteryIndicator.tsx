@@ -49,7 +49,7 @@ export function computeBatteryDisplayState(options: {
     };
   }
 
-  if (voltage < 5.8) {
+  if (voltage < 5.25) {
     const usbPct = Math.max(0, Math.min(100, Math.round((voltage / 5.0) * 100)));
     return {
       tone: "usb",
