@@ -4,7 +4,11 @@ import {
   getSupabaseServerEnv,
   verifyUserSession,
 } from "@/lib/supabase/server-rest";
-import { resolveUserRole, type UserRole } from "@/lib/auth/roles";
+import {
+  isPrimaryAdminAccount,
+  resolveUserRole,
+  type UserRole,
+} from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +18,7 @@ interface DirectoryUser {
   username: string;
   email: string;
   role: UserRole;
+  isPrimaryAdmin: boolean;
   verified: boolean;
   createdAt: string | null;
   lastSignInAt: string | null;
@@ -85,12 +90,14 @@ export async function GET(req: NextRequest) {
         username ||
         "Operator";
 
+      const appMeta = (u.app_metadata || {}) as Record<string, unknown>;
       users.push({
         id: u.id,
         name,
         username,
         email,
-        role: resolveUserRole({ username, email }),
+        role: resolveUserRole({ username, email, appMetadata: appMeta }),
+        isPrimaryAdmin: isPrimaryAdminAccount({ username, email }),
         verified: Boolean(u.email_confirmed_at),
         createdAt: u.created_at || prof?.created_at || null,
         lastSignInAt: u.last_sign_in_at || null,
@@ -106,6 +113,7 @@ export async function GET(req: NextRequest) {
         username,
         email: prof.email,
         role: resolveUserRole({ username, email: prof.email }),
+        isPrimaryAdmin: isPrimaryAdminAccount({ username, email: prof.email }),
         verified: true,
         createdAt: prof.created_at,
         lastSignInAt: null,

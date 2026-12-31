@@ -79,7 +79,13 @@ export default function DashboardShell({
           typeof data.user.user_metadata?.username === "string"
             ? data.user.user_metadata.username
             : "";
-        setIsAdmin(isAdminAccount({ username, email: data.user.email }));
+        setIsAdmin(
+          isAdminAccount({
+            username,
+            email: data.user.email,
+            appMetadata: data.user.app_metadata as Record<string, unknown> | undefined,
+          })
+        );
       })
       .catch(() => {
         // default false
