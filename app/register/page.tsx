@@ -44,10 +44,17 @@ export default function RegisterPage() {
     }
     try {
       const supabase = createBrowserSupabase();
+      const redirectBase =
+        typeof window !== "undefined" &&
+        window.location.origin &&
+        !window.location.origin.includes("localhost")
+          ? window.location.origin
+          : "https://meteora-weather-system-v6.vercel.app";
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim().toLowerCase(),
         password,
         options: {
+          emailRedirectTo: `${redirectBase}/login`,
           data: { username: normalizedUsername, full_name: name.trim() },
         },
       });
